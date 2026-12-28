@@ -13,6 +13,12 @@ variable "repos" {
     required_checks = list(string)
   }))
   default = {
+    lago = {
+      description     = "Boiuna Platform Brain (Lago das Verdades): canonical Intent, Vision, Lore, BDD glossary, ADRs, schemas, and cross-repo ADLC contracts."
+      topics          = ["boiuna", "platform-brain", "adlc", "specs", "glossary"]
+      visibility      = "public"
+      required_checks = ["adlc-check", "secret-scan"]
+    }
     quilombo = {
       description     = "Boiuna platform foundation: OpenTofu org-as-code, reusable CI/CD, canonical vision and ADLC schemas."
       topics          = ["boiuna", "platform", "opentofu", "adlc", "ci-cd"]

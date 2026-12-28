@@ -1,6 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { loadSchemaRegistry, validateDocument, validateRepos } from "./validate_adlc";
+import { loadSchemaRegistry, validateDocument, validateGlossaryFile, validateRepos } from "./validate_adlc";
+
+const tempDirs: string[] = [];
+afterEach(() => {
+  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
+});
 
 const SCHEMA_DIR = join(dirname(dirname(import.meta.path)), "schemas");
 const registry = loadSchemaRegistry(SCHEMA_DIR);
@@ -84,5 +91,59 @@ describe("validate_adlc fail-closed rules", () => {
     expect(result.milestones).toBeGreaterThanOrEqual(7);
     expect(result.specs).toBeGreaterThanOrEqual(2);
     expect(result.tasks).toBeGreaterThanOrEqual(3);
+  });
+
+  test("accepts LAG-S-001 cross-repo AST anchor and valid glossary/1", () => {
+    const lagoSpec = {
+      ...validSpec,
+      id: "LAG-S-001",
+      repo: "lago",
+      milestone: "LAG-M-ALPHA",
+      tasks: ["LAG-T-001-01"],
+      anchors: [{ repo: "quilombo", path: "scripts/validate_adlc.ts", symbol: "validateRepos", kind: "function" }],
+    };
+    expect(validateDocument(lagoSpec, "spec.schema.json", registry)).toEqual([]);
+
+    const glossary = {
+      schema_version: "glossary/1",
+      repo: "lago",
+      updated: "2026-12-28",
+      terms: [
+        {
+          term: "ADLC",
+          definition: "Agentic Development Lifecycle from intent through learning.",
+          owner_repo: "lago",
+          aliases_forbidden: ["generic prompt loop"],
+          example: "Every ADLC contract lives in Plane 1.",
+        },
+      ],
+    };
+    expect(validateDocument(glossary, "glossary.schema.json", registry)).toEqual([]);
+  });
+
+  test("rejects duplicate glossary terms and local home paths", () => {
+    const dir = mkdtempSync(join(tmpdir(), "boiuna-glos-"));
+    tempDirs.push(dir);
+    const badFile = join(dir, "glossary.yaml");
+    const homeBad = `${"/Users"}/dev/secret`;
+    writeFileSync(
+      badFile,
+      [
+        "schema_version: glossary/1",
+        "repo: lago",
+        'updated: "2026-12-28"',
+        "terms:",
+        "  - term: ACP",
+        "    definition: Agent Control Plane",
+        "    owner_repo: escarlate",
+        "  - term: acp",
+        `    definition: "Duplicate with ${homeBad}"`,
+        "    owner_repo: escarlate",
+      ].join("\n"),
+      "utf8",
+    );
+    const issues = validateGlossaryFile(badFile, registry);
+    expect(issues.some((i) => i.message.includes("duplicate glossary term"))).toBe(true);
+    expect(issues.some((i) => i.message.includes("forbidden schema constraint"))).toBe(true);
   });
 });

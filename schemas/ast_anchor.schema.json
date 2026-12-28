@@ -6,19 +6,19 @@
   "$defs": {
     "repo_enum": {
       "type": "string",
-      "enum": ["quilombo", "chapeleira", "escarlate", "tempo", "capoeira", "paje"]
+      "enum": ["lago", "quilombo", "chapeleira", "escarlate", "tempo", "capoeira", "paje"]
     },
     "milestone_id": {
       "type": "string",
-      "pattern": "^(QUI|CHA|ESC|TEM|CAP|PAJ)-M-(ALPHA|BETA|V[0-9]+(\\.[0-9]+)?)$"
+      "pattern": "^(LAG|QUI|CHA|ESC|TEM|CAP|PAJ)-M-(ALPHA|BETA|V[0-9]+(\\.[0-9]+)?)$"
     },
     "spec_id": {
       "type": "string",
-      "pattern": "^(QUI|CHA|ESC|TEM|CAP|PAJ)-S-[0-9]{3}$"
+      "pattern": "^(LAG|QUI|CHA|ESC|TEM|CAP|PAJ)-S-[0-9]{3}$"
     },
     "task_id": {
       "type": "string",
-      "pattern": "^(QUI|CHA|ESC|TEM|CAP|PAJ)-T-[0-9]{3}-[0-9]{2}$"
+      "pattern": "^(LAG|QUI|CHA|ESC|TEM|CAP|PAJ)-T-[0-9]{3}-[0-9]{2}$"
     },
     "ac_id": {
       "type": "string",
@@ -47,6 +47,9 @@
       "additionalProperties": false,
       "required": ["path", "symbol", "kind"],
       "properties": {
+        "repo": {
+          "$ref": "#/$defs/repo_enum"
+        },
         "path": {
           "$ref": "#/$defs/repo_rel_path"
         },

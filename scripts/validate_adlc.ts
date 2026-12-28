@@ -41,7 +41,13 @@ export interface ValidationIssue {
 
 export function loadSchemaRegistry(schemaDir: string): SchemaRegistry {
   const byId = new Map<string, SchemaObject>();
-  for (const file of ["ast_anchor.schema.json", "milestone.schema.json", "spec.schema.json", "task.schema.json"]) {
+  for (const file of [
+    "ast_anchor.schema.json",
+    "glossary.schema.json",
+    "milestone.schema.json",
+    "spec.schema.json",
+    "task.schema.json",
+  ]) {
     const raw = readFileSync(join(schemaDir, file), "utf8");
     const parsed = JSON.parse(raw) as SchemaObject;
     if (parsed.$id) {
@@ -184,7 +190,7 @@ function validateNode(
 
 export function validateDocument(
   value: unknown,
-  schemaName: "milestone.schema.json" | "spec.schema.json" | "task.schema.json",
+  schemaName: "milestone.schema.json" | "spec.schema.json" | "task.schema.json" | "glossary.schema.json",
   registry: SchemaRegistry,
   file = "<memory>",
 ): ValidationIssue[] {
@@ -194,6 +200,27 @@ export function validateDocument(
   }
   const issues: ValidationIssue[] = [];
   validateNode(value, schema, schema, registry, "$", issues, file);
+  return issues;
+}
+
+export function validateGlossaryFile(file: string, registry: SchemaRegistry): ValidationIssue[] {
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = Bun.YAML.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+  } catch (err) {
+    return [{ file, path: "$", message: `YAML parse error: ${String(err)}` }];
+  }
+  const issues = validateDocument(parsed, "glossary.schema.json", registry, file);
+  const terms = Array.isArray(parsed?.terms) ? (parsed.terms as Array<{ term?: unknown }>) : [];
+  const seen = new Set<string>();
+  terms.forEach((entry, idx) => {
+    if (typeof entry?.term !== "string") return;
+    const norm = entry.term.trim().toLowerCase();
+    if (seen.has(norm)) {
+      issues.push({ file, path: `$.terms[${idx}].term`, message: `duplicate glossary term '${entry.term}'` });
+    }
+    seen.add(norm);
+  });
   return issues;
 }
 
@@ -210,6 +237,7 @@ export interface ValidateReposResult {
   milestones: number;
   specs: number;
   tasks: number;
+  glossaries: number;
   issues: ValidationIssue[];
 }
 
@@ -221,9 +249,16 @@ export function validateRepos(repoPaths: string[], schemaDir: string): ValidateR
   const taskMap = new Map<string, { file: string; spec: string; acs: string[]; milestone: string }>();
 
   let checkedFiles = 0;
+  let glossaries = 0;
 
   for (const repoPath of repoPaths) {
     const absRepo = resolve(repoPath);
+    const glossaryPath = join(absRepo, "docs", "glossary.yaml");
+    if (existsSync(glossaryPath)) {
+      checkedFiles += 1;
+      glossaries += 1;
+      issues.push(...validateGlossaryFile(glossaryPath, registry));
+    }
     const groups: Array<[string, "milestone.schema.json" | "spec.schema.json" | "task.schema.json"]> = [
       [join(absRepo, "docs", "milestones"), "milestone.schema.json"],
       [join(absRepo, "docs", "specs"), "spec.schema.json"],
@@ -325,15 +360,30 @@ export function validateRepos(repoPaths: string[], schemaDir: string): ValidateR
     milestones: milestoneMap.size,
     specs: specMap.size,
     tasks: taskMap.size,
+    glossaries,
     issues,
   };
 }
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
-  const targets = args.length > 0 ? args : ["."];
+  const targets: string[] = [];
+  let brainPath: string | null = null;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--brain" && args[i + 1]) {
+      brainPath = args[i + 1];
+      i += 1;
+    } else {
+      targets.push(args[i]);
+    }
+  }
+  const allTargets = [
+    ...(brainPath ? [brainPath] : []),
+    ...(targets.length > 0 ? targets : brainPath ? [] : ["."]),
+  ];
+  const uniqueTargets = Array.from(new Set(allTargets.map((t) => resolve(t))));
   const schemaDir = join(dirname(dirname(import.meta.path)), "schemas");
-  const result = validateRepos(targets, schemaDir);
+  const result = validateRepos(uniqueTargets, schemaDir);
   if (result.issues.length > 0) {
     for (const issue of result.issues) {
       console.error(`FAIL ${issue.file} [${issue.path}]: ${issue.message}`);
@@ -342,6 +392,6 @@ if (import.meta.main) {
     process.exit(1);
   }
   console.log(
-    `OK validate-adlc: ${result.checkedFiles} file(s) (${result.milestones} milestones, ${result.specs} specs, ${result.tasks} tasks) passed.`,
+    `OK validate-adlc: ${result.checkedFiles} file(s) (${result.milestones} milestones, ${result.specs} specs, ${result.tasks} tasks, ${result.glossaries} glossaries) passed.`,
   );
 }

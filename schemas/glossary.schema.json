@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://boiuna.xbuka.local/schemas/glossary.schema.json",
+  "title": "Boiuna Domain Glossary (glossary/1)",
+  "description": "BDD / Ubiquitous Language glossary stored in lago (Platform Brain). Forbids line numbers and local home paths fail-closed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "repo", "updated", "terms"],
+  "properties": {
+    "schema_version": {
+      "const": "glossary/1"
+    },
+    "repo": {
+      "const": "lago"
+    },
+    "updated": {
+      "$ref": "ast_anchor.schema.json#/$defs/iso_date"
+    },
+    "terms": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["term", "definition", "owner_repo"],
+        "properties": {
+          "term": {
+            "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+          },
+          "definition": {
+            "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+          },
+          "owner_repo": {
+            "$ref": "ast_anchor.schema.json#/$defs/repo_enum"
+          },
+          "aliases_forbidden": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+            }
+          },
+          "example": {
+            "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+          }
+        }
+      }
+    }
+  }
+}

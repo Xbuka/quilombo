@@ -12,10 +12,23 @@ import { basename, dirname, join, resolve } from "node:path";
 import { validateRepos } from "./validate_adlc";
 
 interface AstAnchor {
+  repo?: string;
   path: string;
   symbol: string;
   kind: string;
   ast_hash?: string;
+}
+
+interface GlossaryTerm {
+  term: string;
+  definition: string;
+  owner_repo: string;
+  aliases_forbidden?: string[];
+  example?: string;
+}
+
+interface GlossaryDoc {
+  terms?: GlossaryTerm[];
 }
 
 interface AcItem {
@@ -104,14 +117,33 @@ function assertNoHomePath(text: string): void {
   }
 }
 
+function escapeRegExp(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function matchGlossaryTerms(brainPath: string | undefined, content: string): GlossaryTerm[] {
+  if (!brainPath) return [];
+  const glossaryFile = join(resolve(brainPath), "docs", "glossary.yaml");
+  if (!existsSync(glossaryFile)) return [];
+  const parsed = Bun.YAML.parse(readFileSync(glossaryFile, "utf8")) as GlossaryDoc | null;
+  const terms = Array.isArray(parsed?.terms) ? parsed.terms : [];
+  return terms.filter((entry) => {
+    if (typeof entry?.term !== "string" || entry.term.trim().length === 0) return false;
+    const escaped = escapeRegExp(entry.term.trim());
+    return new RegExp(`(^|[^A-Za-z0-9_])${escaped}([^A-Za-z0-9_]|$)`, "i").test(content);
+  });
+}
+
 export function renderContractMarkdown(opts: {
   repoPath: string;
   milestone: string;
+  brainPath?: string;
   schemaDir?: string;
 }): string {
   const absRepo = resolve(opts.repoPath);
   const schemaDir = opts.schemaDir ?? join(dirname(dirname(import.meta.path)), "schemas");
-  const validation = validateRepos([absRepo], schemaDir);
+  const reposToValidate = Array.from(new Set([absRepo, ...(opts.brainPath ? [resolve(opts.brainPath)] : [])]));
+  const validation = validateRepos(reposToValidate, schemaDir);
   if (validation.issues.length > 0) {
     const first = validation.issues.slice(0, 5).map((i) => `${i.file} [${i.path}]: ${i.message}`).join("; ");
     throw new Error(`ADLC validation failed (${validation.issues.length} issue(s)): ${first}`);
@@ -170,7 +202,10 @@ export function renderContractMarkdown(opts: {
         `- **Why:** ${spec.why}`,
         "",
         "**AST Anchors:**",
-        ...spec.anchors.map((a) => `- \`${a.path}\` :: \`${a.symbol}\` (\`${a.kind}\`${a.ast_hash ? `, \`${a.ast_hash}\`` : ""})`),
+        ...spec.anchors.map(
+          (a) =>
+            `- \`${a.repo ? `${a.repo}::` : ""}${a.path}\` :: \`${a.symbol}\` (\`${a.kind}\`${a.ast_hash ? `, \`${a.ast_hash}\`` : ""})`,
+        ),
         "",
         "**Acceptance Criteria:**",
         "",
@@ -195,6 +230,21 @@ export function renderContractMarkdown(opts: {
     }
   }
 
+  const matchedTerms = matchGlossaryTerms(opts.brainPath, lines.join("\n"));
+  if (matchedTerms.length > 0) {
+    lines.push(
+      "## Domain Glossary (Matched Terms)",
+      "",
+      "| Term | Owner | Definition | Forbidden Aliases |",
+      "| --- | --- | --- | --- |",
+      ...matchedTerms.map(
+        (t) =>
+          `| \`${t.term}\` | \`${t.owner_repo}\` | ${t.definition} | ${(t.aliases_forbidden ?? []).join(", ") || "—"} |`,
+      ),
+      "",
+    );
+  }
+
   const output = lines.join("\n").trimEnd() + "\n";
   assertNoHomePath(output);
   return output;
@@ -209,13 +259,14 @@ if (import.meta.main) {
   const argv = process.argv.slice(2);
   const repoPath = flag(argv, "--repo") ?? ".";
   const milestone = flag(argv, "--milestone");
+  const brainPath = flag(argv, "--brain");
   const out = flag(argv, "--out");
   if (!milestone || !out) {
-    console.error("usage: render_pr_artifacts.ts --repo <path> --milestone <alpha|beta|v0.1|...> --out <file>");
+    console.error("usage: render_pr_artifacts.ts --repo <path> --milestone <alpha|beta|v0.1|...> [--brain <path>] --out <file>");
     process.exit(2);
   }
   try {
-    const markdown = renderContractMarkdown({ repoPath, milestone });
+    const markdown = renderContractMarkdown({ repoPath, milestone, brainPath });
     const absOut = resolve(out);
     mkdirSync(dirname(absOut), { recursive: true });
     writeFileSync(absOut, markdown, "utf8");

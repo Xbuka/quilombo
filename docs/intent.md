@@ -47,9 +47,12 @@ regressing either metric.
 To support parallel execution across local Mac runners, **Claude Duet** (cloud),
 **Copilot Coding Agent**, and GitHub Actions without merge conflicts:
 
-- **Plane 1 — Contracts (Git, READ-ONLY during execution):** `Intent`, `Vision`, `Lore`,
-  and `ADR` live as OKF Markdown; `Milestones`, `Specs`, `Tasks`, `ACs`, and `.harness/`
-  live as pure YAML validated by JSON Schema. Protected by `CODEOWNERS` and Rulesets.
+- **Plane 1 — Contracts (Git, READ-ONLY during execution, canonical home: `lago`):**
+  `Intent`, `Vision`, `Lore`, and `ADR` live as OKF Markdown; `Milestones`, `Specs`,
+  `Tasks`, `ACs`, `glossary.yaml` (BDD / Ubiquitous Language), and `.harness/` live as
+  pure YAML validated by JSON Schema. Protected by `CODEOWNERS` and Rulesets. Code repos
+  declare `brain.repo: Xbuka/lago` (`ref: main`). Read (`indio` CLI, optional thin MCP
+  adapter for shell-less clients) and deterministic Write stay strictly separated.
   No agent commits live execution state (`running`) into contract files.
 - **Plane 2 — Live Execution / Lease (GitHub):** Issues, Labels, Projects, and atomic
   Actions `concurrency` locks (`state:claimed`, `owner:<agent>`, `branch`, `run_id`,
@@ -68,16 +71,14 @@ Everything that can be deterministic must be deterministic. In the target vision
 - **`indio` reads only from `main`** behind a Port/Adapter interface, allowing the backing
   source to migrate cleanly in the future with zero consumer changes.
 
-## 5. `quilombo`'s Role
+## 5. `lago` & `quilombo` Platform Split
 
-`quilombo` is the autonomous platform foundation that sustains the other five repos:
-
-- OpenTofu Org-as-Code for `Xbuka` (repos, templates, rulesets, environments, runner groups).
-- Reusable GitHub Actions workflows (`mise` + `bun`, no ad-hoc shell scripts) and deploy pipelines.
-- Secrets Port/Adapter (`secrets run`) abstracting Doppler (Student Pack), macOS Keychain,
-  local encrypted vault, and GitHub Secrets.
-- OTel Collector templates (local JSONL default; Datadog and Sentry as optional exporters).
-- Canonical Vision, Lore, and shared JSON Schema contracts (single source of truth).
+- **`lago` (*Lago das Verdades* — Platform Brain):** single Plane 1 source of truth for
+  `Intent`, `Vision`, `Lore`, `ADRs`, BDD `glossary.yaml`, canonical JSON Schemas,
+  `REVIEW.md`, `policies/bands.yaml`, and cross-repo ADLC contracts.
+- **`quilombo` (Platform Infra):** OpenTofu Org-as-Code for `Xbuka`, reusable GitHub
+  Actions workflows (`mise` + `bun`), deploy pipelines, PR Artifact/Release scripts,
+  Secrets Port/Adapter (`secrets run`), and OTel Collector templates.
 
 ## 6. Non-Negotiable Invariants
 

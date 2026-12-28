@@ -21,15 +21,20 @@ updated: 2026-12-28
 > capability has a defined home, while each milestone activates only what has real
 > prerequisites and measured data.
 
-## 1. The 6-Repo Constellation
+## 1. The 7-Repo Constellation (`lago` Brain + `quilombo` Infra + 5 Code Repos)
 
 ```mermaid
 flowchart TB
-    subgraph K["quilombo (Platform, Infra and Contracts)"]
+    subgraph L["lago (Platform Brain — Lago das Verdades)"]
+        L_DOC["OKF Intent / Vision / Lore / ADRs"]
+        L_CON["YAML Contracts (Milestones / Specs / Tasks / Schemas)"]
+        L_POL["glossary.yaml (BDD) / REVIEW.md / bands.yaml"]
+    end
+
+    subgraph K["quilombo (Platform Infra)"]
         K_TF["OpenTofu (Org Xbuka, rulesets, runners)"]
-        K_CI["Reusable CI/CD (mise + bun) and Deploy"]
+        K_CI["Reusable CI/CD (mise + bun), Releases and Deploy"]
         K_SEC["Secrets Port/Adapter (Doppler / Keychain / Vault)"]
-        K_CON["Canonical Vision + Contracts (live schemas)"]
     end
 
     subgraph C["chapeleira (Deterministic Floor — Rust + TS)"]
@@ -58,9 +63,11 @@ flowchart TB
         AR_RUN["paired_bench, A/A calibration, min_gain, autoresearch"]
     end
 
-    K_CON --> C
-    K_CON --> E
-    K_CON --> T
+    L_CON --> K
+    L_CON --> C
+    L_CON --> E
+    L_CON --> T
+    L_POL -.->|"matched terms + REVIEW.md"| C
     K_CI -.->|"workflows + runners"| C
     K_CI -.->|"workflows + runners"| E
     K_CI -.->|"workflows + runners"| T
@@ -87,7 +94,8 @@ flowchart TB
 
 | Repo | Primary Stack | Why |
 | --- | --- | --- |
-| `quilombo` | OpenTofu (HCL), GitHub Actions, Bun/TS, `mise` | Infra-as-Code, CI/CD, canonical contracts |
+| `lago` | OKF Markdown, YAML, JSON Schema | Single Platform Brain (`brain.repo: Xbuka/lago`) |
+| `quilombo` | OpenTofu (HCL), GitHub Actions, Bun/TS, `mise` | Infra-as-Code, CI/CD, releases, deploy |
 | `chapeleira` | Rust (Sans-IO core + CLI) + thin Bun/TS adapters | Fast, fail-closed deterministic floor |
 | `escarlate` | Elixir / OTP | Supervision, concurrency, fault-tolerant ACP |
 | `tempo` | **Python (`uv`, DuckDB, Parquet)** — *sole Python repo* | Data, ETL, evals, ML/classifiers, RAG |
@@ -216,7 +224,34 @@ the final tree hash (`tests_run > 0`):
 - **Medallion as data contract (`tempo/mefisto`):** Bronze RO (any repo: `agentsview`, `run_record/1`, OTLP, `paje`) -> Silver (normalized, redacted, exact conservation) -> Gold (DuckDB/Parquet serving cost metrics, rule scores, JIT context, eval/training datasets).
 - **Student Pack without lock-in:** Datadog (OTLP exporter), Doppler (`secrets run` adapter), Sentry (error/alert exporter), and MongoDB Atlas (future trigger: ~1M records or multi-writer) always sit behind open standards and Ports & Adapters with local defaults.
 
-## 7. Milestone Progression (Summary)
+## 7. Adopted *AI-Native SDLC Playbook* Practices (Deterministic-First)
+
+Seven high-leverage practices adapted from Anthropic's *AI-Native SDLC Playbook* without
+frontier-token bloat:
+
+1. **Declarative `REVIEW.md` (3 passes + nit cap):** `Bugs`, `Security`, and `Compliance
+   vs Contract`; `Important` vs `Nit`; **max 5 nits per PR**; `Do not report` generated or
+   CI-enforced findings. Shared by Copilot Code Review, frontier reviewers, and `saci`.
+2. **Sub-1-page `AGENTS.md` + 2-mistake rule:** four terse blocks (`Commands`,
+   `Conventions`, `Architecture`, `Things agents get wrong`). Add a line only after an
+   agent repeats the **same mistake twice**.
+3. **RED-first bugfixes + `tests_frozen`:** commit a failing reproduction test first,
+   lock it in `tests_frozen` (enforced by hook), then fix code without editing the test.
+4. **Config regression evals at `$0`:** treat `AGENTS.md`, skills, `REVIEW.md`, and
+   `capi` rules as code; regression-test changes on `paje` + local `capoeira` (`$0`) plus
+   deterministic `chapeleira` fixtures instead of nightly frontier API calls.
+5. **Deterministic Control Bands (`policies/bands.yaml`, Western Electric 1σ/2σ/3σ):**
+   detection uses zero LLM (`1σ` log, `2σ` read-only diagnosis, `3σ` gated PR/Intent or
+   rehearsed rollback). Every incident becomes a permanent regression eval.
+6. **Zero-cost Git/PR Leading & Lagging metrics:** `mefisto` derives Intent survival rate,
+   spec rework (commits after first Task), first-pass CI rate, and PR rework cycles
+   directly from git/PR history to feed `verified_changes / USD`.
+7. **OS Sandbox hardening & Legacy SoT modes (consulting-ready):** `failIfUnavailable`,
+   deny `~/.ssh`/`~/.aws/credentials`, strip `GITHUB_TOKEN` from sandboxed subprocesses,
+   network `allowedDomains`; and explicit coexistence modes for external enterprises
+   (`Repo as SoT`, `Legacy Jira/ServiceNow as SoT`, or `Linkage` via commit SHA/ID).
+
+## 8. Milestone Progression (Summary)
 
 | Milestone | Focus | Exit Gate |
 | --- | --- | --- |
