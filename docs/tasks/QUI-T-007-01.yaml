@@ -1,0 +1,41 @@
+schema_version: task/1
+id: QUI-T-007-01
+spec: QUI-S-007
+milestone: QUI-M-V0.1
+repo: quilombo
+title: Pin internal workflow refs to v0.0.2-beta and opentofu@1.10.10
+objective: Replace remaining ref main checkouts of Xbuka/quilombo with immutable SHA c42e4207133b1e46c67dd1b2b32f295799de793c (v0.0.2-beta), pin opentofu@1.10.10 in tofu.yml, and add v0.1 Plane 1 contracts.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+  - AC-3
+anchors:
+  - path: .github/workflows/pr-artifacts.yml
+    symbol: status
+    kind: section
+  - path: .github/workflows/copilot-review-artifact.yml
+    symbol: capture
+    kind: section
+  - path: .github/workflows/reusable-release.yml
+    symbol: release
+    kind: section
+  - path: .github/workflows/tofu.yml
+    symbol: validate-and-plan
+    kind: section
+touch:
+  - .github/workflows/pr-artifacts.yml
+  - .github/workflows/copilot-review-artifact.yml
+  - .github/workflows/reusable-release.yml
+  - .github/workflows/tofu.yml
+  - docs/milestones/v0.1.yaml
+  - docs/specs/QUI-S-007-pin-internal-refs-and-tofu-cache.yaml
+  - docs/tasks/QUI-T-007-01.yaml
+tests_frozen: []
+verify_commands:
+  - mise run check
+  - gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+  - bun scripts/validate_adlc.ts --brain ../lago . ../chapeleira ../escarlate ../tempo ../capoeira ../paje
+done_when: Zero ref main references remain, mise run check and cross-repo validate_adlc pass, gitleaks reports zero leaks, and companion lago auto-release PR is opened.
+max_diff_lines: 200
+updated: "2026-12-28"
