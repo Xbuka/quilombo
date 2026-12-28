@@ -22,12 +22,37 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
-      - name: Run ADLC validator tests
-        run: mise run test
-      - name: Validate ADLC contracts
-        run: mise run validate-adlc
-      - name: Lint workflows
-        run: mise run lint-workflows
+      - name: Run ADLC validator, tests, and workflow lint
+        id: checks
+        shell: bash
+        run: |
+          STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          START_SEC="$(date +%s)"
+          set +e
+          mise run test && mise run validate-adlc && mise run lint-workflows
+          EC=$?
+          set -e
+          END_SEC="$(date +%s)"
+          FINISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          {
+            echo "started_at=${STARTED_AT}"
+            echo "finished_at=${FINISHED_AT}"
+            echo "exit_code=${EC}"
+            echo "latency_s=$(( END_SEC - START_SEC ))"
+          } >> "$GITHUB_OUTPUT"
+          exit "$EC"
+      - name: Emit run_record/1 receipt
+        if: always() && hashFiles('.github/actions/emit-run-record/action.yml') != ''
+        uses: ./.github/actions/emit-run-record
+        with:
+          repo: ${{ github.event.repository.name }}
+          sha: ${{ inputs.ref || github.sha }}
+          command: "mise run test && mise run validate-adlc && mise run lint-workflows"
+          exit_code: ${{ steps.checks.outputs.exit_code || '1' }}
+          started_at: ${{ steps.checks.outputs.started_at }}
+          finished_at: ${{ steps.checks.outputs.finished_at }}
+          latency_s: ${{ steps.checks.outputs.latency_s || '0' }}
+          artifact_name: run-record-adlc-check
 
   secret-scan:
     name: secret-scan

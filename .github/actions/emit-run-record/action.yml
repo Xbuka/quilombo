@@ -1,0 +1,76 @@
+name: Emit sanitized run_record/1
+description: Emit a schema-validated run_record/1 receipt with zero secrets, home paths, or raw Bronze, and upload it as an artifact.
+
+inputs:
+  repo:
+    description: Repository short name
+    required: true
+  sha:
+    description: Commit SHA (7-40 hex chars)
+    required: true
+  command:
+    description: Acceptance command label
+    required: true
+  exit_code:
+    description: Exit code of the acceptance command
+    required: true
+  started_at:
+    description: ISO-8601 UTC start timestamp
+    required: false
+    default: ""
+  finished_at:
+    description: ISO-8601 UTC finish timestamp
+    required: false
+    default: ""
+  latency_s:
+    description: Observed latency in seconds
+    required: false
+    default: "0"
+  out:
+    description: Output path for the emitted receipt
+    required: false
+    default: _run_record/run_record.json
+  artifact_name:
+    description: Uploaded GitHub Actions artifact name
+    required: false
+    default: run-record
+  script_dir:
+    description: Directory containing scripts/emit_run_record.ts
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    - name: Generate run_record/1 receipt
+      shell: bash
+      env:
+        REC_REPO: ${{ inputs.repo }}
+        REC_SHA: ${{ inputs.sha }}
+        REC_CMD: ${{ inputs.command }}
+        REC_EXIT_CODE: ${{ inputs.exit_code }}
+        REC_STARTED_AT: ${{ inputs.started_at }}
+        REC_FINISHED_AT: ${{ inputs.finished_at }}
+        REC_LATENCY_S: ${{ inputs.latency_s }}
+        REC_OUT: ${{ inputs.out }}
+        REC_SCRIPT_DIR: ${{ inputs.script_dir }}
+      run: |
+        ARGS=(
+          --repo "$REC_REPO"
+          --sha "$REC_SHA"
+          --workflow ci
+          --command "$REC_CMD"
+          --exit-code "$REC_EXIT_CODE"
+          --latency-s "$REC_LATENCY_S"
+          --out "$REC_OUT"
+        )
+        if [ -n "$REC_STARTED_AT" ]; then ARGS+=(--started-at "$REC_STARTED_AT"); fi
+        if [ -n "$REC_FINISHED_AT" ]; then ARGS+=(--finished-at "$REC_FINISHED_AT"); fi
+        bun "${REC_SCRIPT_DIR}/scripts/emit_run_record.ts" "${ARGS[@]}"
+    - name: Upload run_record/1 artifact
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact_name }}
+        path: ${{ inputs.out }}
+        retention-days: 14
+        if-no-files-found: error
