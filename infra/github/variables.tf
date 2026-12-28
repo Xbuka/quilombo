@@ -16,43 +16,43 @@ variable "repos" {
     quilombo = {
       description     = "Boiuna platform foundation: OpenTofu org-as-code, reusable CI/CD, canonical vision and ADLC schemas."
       topics          = ["boiuna", "platform", "opentofu", "adlc", "ci-cd"]
-      visibility      = "private"
+      visibility      = "public"
       required_checks = ["adlc-check", "secret-scan"]
     }
     chapeleira = {
       description     = "Boiuna deterministic engineering floor: capi, viny, caimana, indio, and thin host adapters."
       topics          = ["boiuna", "rust", "guardrails", "verify", "adlc"]
-      visibility      = "private"
+      visibility      = "public"
       required_checks = ["lint", "test", "secret-scan"]
     }
     escarlate = {
       description     = "Boiuna Agent Control Plane (ACP) and minimal open-closed agent runtime in Elixir/OTP."
       topics          = ["boiuna", "elixir", "otp", "acp", "agents"]
-      visibility      = "private"
+      visibility      = "public"
       required_checks = ["check-all", "secret-scan"]
     }
     tempo = {
       description     = "Boiuna data, evals, and intelligence layer (sole Python repo): mefisto, saci, palavras."
       topics          = ["boiuna", "python", "duckdb", "medallion", "evals"]
-      visibility      = "private"
+      visibility      = "public"
       required_checks = ["check", "secret-scan"]
     }
     capoeira = {
       description     = "Boiuna local inference engine in Rust + Metal/CUDA (OpenAI-compatible HTTP/SSE)."
       topics          = ["boiuna", "rust", "metal", "cuda", "inference"]
-      visibility      = "private"
+      visibility      = "public"
       required_checks = ["secret-scan"]
     }
     paje = {
       description     = "Boiuna neutral benchmark arena and paired autoresearch runner (Bun/TS + mise, zero Python)."
       topics          = ["boiuna", "benchmark", "autoresearch", "bun", "typescript"]
-      visibility      = "private"
+      visibility      = "public"
       required_checks = ["secret-scan"]
     }
     ".github" = {
       description     = "Org-wide GitHub community health defaults and baseline PR template for Boiuna (Xbuka)."
       topics          = ["boiuna", "github", "adlc", "templates"]
-      visibility      = "private"
+      visibility      = "public"
       required_checks = ["secret-scan"]
     }
   }
