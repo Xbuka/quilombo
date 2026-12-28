@@ -12,11 +12,16 @@ resource "github_repository" "boiuna" {
   allow_squash_merge     = true
   allow_rebase_merge     = false
   delete_branch_on_merge = true
-  vulnerability_alerts   = true
 
   lifecycle {
     prevent_destroy = true
   }
+}
+
+resource "github_repository_vulnerability_alerts" "boiuna" {
+  for_each = var.repos
+
+  repository = github_repository.boiuna[each.key].name
 }
 
 locals {

@@ -373,11 +373,23 @@ export function buildMilestoneRelease(opts: BuildOptions): ReleaseResult {
       stderr: "pipe",
     });
     if (existingRelease.exitCode !== 0) {
-      const ghRes = Bun.spawnSync(
-        ["gh", "release", "create", tag, "--title", `${repoName} ${tag}`, "--notes-file", notesPath, bundlePath, checksumsPath],
+      // Create as draft first so assets can be uploaded before immutable release locking.
+      const draftRes = Bun.spawnSync(
+        ["gh", "release", "create", tag, "--draft", "--title", `${repoName} ${tag}`, "--notes-file", notesPath],
         { cwd: absRepo, stdout: "pipe", stderr: "pipe" },
       );
-      if (ghRes.exitCode !== 0) throw new Error(`gh release create failed: ${ghRes.stderr.toString().trim()}`);
+      if (draftRes.exitCode !== 0) throw new Error(`gh release create --draft failed: ${draftRes.stderr.toString().trim()}`);
+      const uploadRes = Bun.spawnSync(
+        ["gh", "release", "upload", tag, bundlePath, checksumsPath, "--clobber"],
+        { cwd: absRepo, stdout: "pipe", stderr: "pipe" },
+      );
+      if (uploadRes.exitCode !== 0) throw new Error(`gh release upload failed: ${uploadRes.stderr.toString().trim()}`);
+      const pubRes = Bun.spawnSync(["gh", "release", "edit", tag, "--draft=false"], {
+        cwd: absRepo,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      if (pubRes.exitCode !== 0) throw new Error(`gh release publish failed: ${pubRes.stderr.toString().trim()}`);
     }
   }
 
