@@ -36,7 +36,7 @@ nfr_tradeoffs:
   mitigation: Workflow triggers only on copilot-pull-request-reviewer[bot] or explicit workflow_dispatch.
 specs:
   - QUI-S-006
-status: active
+status: done
 related:
   - docs/intent.md
   - docs/vision/VISION.md
