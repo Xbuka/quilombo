@@ -8,7 +8,7 @@ Declarative OpenTofu configuration managing all eight public Boiuna repositories
 
 ## Prerequisites & Auth (`boiuna-tofu` GitHub App)
 
-1. Install OpenTofu (`mise install opentofu@1.9.0`).
+1. Install OpenTofu (`mise install opentofu@1.10.10`).
 2. Authenticate via the org-installed **`boiuna-tofu` GitHub App** (preferred over PATs):
    - Repository variable `TOFU_APP_ID` (`6433069`)
    - Repository secret `TOFU_APP_PRIVATE_KEY` (PEM private key; keep local backup in macOS Keychain / Vault, never on disk or in git)
@@ -20,6 +20,34 @@ Declarative OpenTofu configuration managing all eight public Boiuna repositories
    - `.github/workflows/tofu.yml` mints ephemeral 1-hour tokens via
      `actions/create-github-app-token` (pinned to SHA), falling back to `TOFU_GITHUB_TOKEN`
      only if App credentials are unset.
+
+## Remote State Backend (OCI Object Storage — Day-0 Bootstrap)
+
+OpenTofu uses the `s3` backend with native S3 lockfiles (`use_lockfile = true`, OpenTofu
+`>= 1.10.0`) backed by Oracle Cloud Infrastructure (OCI) Object Storage Always Free tier
+in `sa-saopaulo-1`:
+
+- **Bucket:** `boiuna-tfstate` (compartment `boiuna`, `Standard` tier, `NoPublicAccess`,
+  Object Versioning `Enabled`).
+- **State key:** `github-org/terraform.tfstate`.
+- **Chicken-and-egg bootstrap:** `boiuna-tfstate` is intentionally provisioned once as a
+  Day-0 bootstrap resource outside this state so the state store cannot destroy itself.
+  Future `infra/oci/` stacks in `quilombo` will store their own keys inside `boiuna-tfstate`
+  and may optionally import the bucket with `prevent_destroy = true`.
+- **Least-privilege IAM:** dedicated OCI service user `boiuna-tofu` in group
+  `boiuna-tfstate-rw`, scoped via policy to `read buckets` and `manage objects` **only** on
+  `boiuna-tfstate` inside compartment `boiuna`.
+- **No secrets or namespace in git:** GitHub Actions reads these repository secrets:
+  - `TOFU_STATE_ACCESS_KEY_ID` (OCI Customer Secret Key access key)
+  - `TOFU_STATE_SECRET_ACCESS_KEY` (OCI Customer Secret Key secret key)
+  - `TOFU_STATE_S3_ENDPOINT` (`https://<namespace>.compat.objectstorage.sa-saopaulo-1.oraclecloud.com`)
+- **Local runs (macOS Keychain `boiuna.xbuka.oci.tfstate`):**
+  ```bash
+  export AWS_ACCESS_KEY_ID="$(security find-generic-password -s boiuna.xbuka.oci.tfstate -a access_key_id -w)"
+  export AWS_SECRET_ACCESS_KEY="$(security find-generic-password -s boiuna.xbuka.oci.tfstate -a secret_access_key -w)"
+  export AWS_ENDPOINT_URL_S3="$(security find-generic-password -s boiuna.xbuka.oci.tfstate -a s3_endpoint -w)"
+  export GITHUB_TOKEN="$(gh auth token)"
+  ```
 
 ## Workflow
 
@@ -39,6 +67,12 @@ tofu import 'github_repository.boiuna["tempo"]' tempo
 tofu import 'github_repository.boiuna["capoeira"]' capoeira
 tofu import 'github_repository.boiuna["paje"]' paje
 
+# Import existing protect-main rulesets (format: <repo>:<ruleset_id>):
+#   tofu import 'github_repository_ruleset.main["<repo>"]' '<repo>:<ruleset_id>'
+
+# Import existing Plane 2 labels (format: <repo>:<label>):
+#   tofu import 'github_issue_label.plane2["<repo>:<label>"]' '<repo>:<label>'
+
 # Always review plan before applying:
 tofu plan
 # Owner-only:
@@ -47,11 +81,9 @@ tofu apply
 
 ## Notes
 
-- **Remote state backend:** configure an encrypted remote backend (e.g., Cloudflare R2 free,
-  S3, or HCP Terraform free) before relying on automated `tofu apply` inside ephemeral CI
-  runners so `terraform.tfstate` persists across runs.
 - **Apply guard:** automated CI `tofu apply` on `main` stays gated behind repo variable
-  `TOFU_APPLY_ENABLED=true` until a remote backend and the initial 8 imports are in place.
+  `TOFU_APPLY_ENABLED=true` until the initial imports and first owner-approved apply are
+  in place.
 - `prevent_destroy = true` protects every repository from accidental deletion.
 - Public repos retain free GitHub-hosted Actions minutes and rulesets on the Free plan.
 - Org-level self-hosted runner groups are scheduled for `v0.2` / `v0.3`.
