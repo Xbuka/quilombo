@@ -1,0 +1,57 @@
+name: copilot-review-artifact
+
+on:
+  pull_request_review:
+    types: [submitted]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR number to capture Copilot review for"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: copilot-review-artifact-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    name: Capture Copilot Review into Review Artifact
+    if: github.event_name == 'workflow_dispatch' || github.event.review.user.login == 'copilot-pull-request-reviewer[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout quilombo main
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: Xbuka/quilombo
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            schemas
+            mise.toml
+      - name: Setup mise (bun + gitleaks)
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: bun gitleaks@8.28.0
+      - name: Resolve PR HEAD SHA and fold Copilot review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          REVIEW_ID: ${{ github.event.review.id || '' }}
+          REVIEWER: ${{ github.event.review.user.login || '' }}
+        run: |
+          HEAD_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq .head.sha)"
+          ARGS=(--repo "$GITHUB_REPOSITORY" --pr "$PR" --sha "$HEAD_SHA")
+          if [ -n "$REVIEW_ID" ]; then
+            ARGS+=(--review-id "$REVIEW_ID")
+          fi
+          if [ -n "$REVIEWER" ]; then
+            ARGS+=(--reviewer "$REVIEWER")
+          fi
+          bun scripts/copilot_review_artifact.ts "${ARGS[@]}"

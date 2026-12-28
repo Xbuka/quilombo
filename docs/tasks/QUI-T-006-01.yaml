@@ -1,0 +1,35 @@
+schema_version: task/1
+id: QUI-T-006-01
+spec: QUI-S-006
+milestone: QUI-M-BETA
+repo: quilombo
+title: Add copilot-instructions.md, copilot_review_artifact.ts & workflow
+objective: Implement idempotent Copilot review folding into the Review PR Artifact, add unit tests, create pinned GitHub Actions workflow, and add quilombo copilot-instructions.md.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+  - AC-3
+anchors:
+  - path: scripts/copilot_review_artifact.ts
+    symbol: foldCopilotReview
+    kind: function
+  - path: scripts/copilot_review_artifact.ts
+    symbol: captureCopilotReview
+    kind: function
+touch:
+  - .github/copilot-instructions.md
+  - .github/workflows/copilot-review-artifact.yml
+  - docs/milestones/beta.yaml
+  - docs/specs/QUI-S-006-copilot-instructions-and-review-capture.yaml
+  - docs/tasks/QUI-T-006-01.yaml
+  - scripts/copilot_review_artifact.ts
+  - scripts/copilot_review_artifact.test.ts
+tests_frozen: []
+verify_commands:
+  - bun test
+  - mise x actionlint@1.7.7 -- actionlint .github/workflows/*.yml
+  - mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+done_when: bun test, actionlint, validate_adlc, and gitleaks all exit 0 cleanly.
+max_diff_lines: 350
+updated: "2026-12-28"
