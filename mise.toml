@@ -5,6 +5,7 @@
 bun = "1.5.0"
 actionlint = "1.7.12"
 gitleaks = "8.28.0"
+age = "1.3.1"
 
 [tasks.test]
 description = "Run ADLC validator unit and negative fail-closed tests"
