@@ -346,15 +346,39 @@ export function buildMilestoneRelease(opts: BuildOptions): ReleaseResult {
   writeFileSync(checksumsPath, checksums, "utf8");
 
   if (opts.publish) {
-    const tagRes = runGit(absRepo, ["tag", "-a", tag, "-m", `${repoName} ${tag}: ${milestone.title}`]);
-    if (tagRes.code !== 0) throw new Error(`git tag failed: ${tagRes.stderr}`);
-    const pushRes = runGit(absRepo, ["push", "origin", tag]);
-    if (pushRes.code !== 0) throw new Error(`git push tag failed: ${pushRes.stderr}`);
-    const ghRes = Bun.spawnSync(
-      ["gh", "release", "create", tag, "--title", `${repoName} ${tag}`, "--notes-file", notesPath, bundlePath, checksumsPath],
-      { cwd: absRepo, stdout: "pipe", stderr: "pipe" },
-    );
-    if (ghRes.exitCode !== 0) throw new Error(`gh release create failed: ${ghRes.stderr.toString().trim()}`);
+    const existingTag = runGit(absRepo, ["rev-parse", "-q", "--verify", `refs/tags/${tag}`]);
+    if (existingTag.code !== 0) {
+      const hasName = runGit(absRepo, ["config", "user.name"]).stdout;
+      const tagArgs = hasName
+        ? ["tag", "-a", tag, "-m", `${repoName} ${tag}: ${milestone.title}`]
+        : [
+            "-c",
+            "user.name=github-actions[bot]",
+            "-c",
+            "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+            "tag",
+            "-a",
+            tag,
+            "-m",
+            `${repoName} ${tag}: ${milestone.title}`,
+          ];
+      const tagRes = runGit(absRepo, tagArgs);
+      if (tagRes.code !== 0) throw new Error(`git tag failed: ${tagRes.stderr}`);
+      const pushRes = runGit(absRepo, ["push", "origin", tag]);
+      if (pushRes.code !== 0) throw new Error(`git push tag failed: ${pushRes.stderr}`);
+    }
+    const existingRelease = Bun.spawnSync(["gh", "release", "view", tag], {
+      cwd: absRepo,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    if (existingRelease.exitCode !== 0) {
+      const ghRes = Bun.spawnSync(
+        ["gh", "release", "create", tag, "--title", `${repoName} ${tag}`, "--notes-file", notesPath, bundlePath, checksumsPath],
+        { cwd: absRepo, stdout: "pipe", stderr: "pipe" },
+      );
+      if (ghRes.exitCode !== 0) throw new Error(`gh release create failed: ${ghRes.stderr.toString().trim()}`);
+    }
   }
 
   return { repo: repoName, milestone: milestone.version, tag, outDir, notesPath, bundlePath, checksumsPath };

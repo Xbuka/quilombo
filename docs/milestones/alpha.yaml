@@ -61,7 +61,7 @@ specs:
   - QUI-S-003
   - QUI-S-004
   - QUI-S-005
-status: active
+status: done
 related:
   - docs/intent.md
   - docs/vision/VISION.md
