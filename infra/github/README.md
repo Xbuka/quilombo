@@ -50,6 +50,8 @@ tofu apply
 - **Remote state backend:** configure an encrypted remote backend (e.g., Cloudflare R2 free,
   S3, or HCP Terraform free) before relying on automated `tofu apply` inside ephemeral CI
   runners so `terraform.tfstate` persists across runs.
+- **Apply guard:** automated CI `tofu apply` on `main` stays gated behind repo variable
+  `TOFU_APPLY_ENABLED=true` until a remote backend and the initial 8 imports are in place.
 - `prevent_destroy = true` protects every repository from accidental deletion.
 - Public repos retain free GitHub-hosted Actions minutes and rulesets on the Free plan.
 - Org-level self-hosted runner groups are scheduled for `v0.2` / `v0.3`.
