@@ -3,41 +3,34 @@ id: QUI-T-005-01
 spec: QUI-S-005
 milestone: QUI-M-ALPHA
 repo: quilombo
-title: Implement Option A PR Artifacts, Contract Renderer & Platform PR Template
-objective: Update quilombo doctrine, OpenTofu .github repo entry, pr_artifacts.ts (with delete), pr_artifacts_check.ts (mandatory upfront Proof), add render_pr_artifacts.ts plus tests, and create quilombo/.github/PULL_REQUEST_TEMPLATE.md.
+title: Implement auto_release.ts, tofu.yml & auto-release.yml
+objective: Add deterministic auto_release.ts (status done) with unit tests, and actionlint-clean tofu.yml and auto-release.yml workflows.
 executor_hint: local
 acs:
   - AC-1
   - AC-2
   - AC-3
 anchors:
-  - path: scripts/pr_artifacts.ts
-    symbol: deleteArtifact
+  - path: scripts/auto_release.ts
+    symbol: findPendingReleases
     kind: function
-  - path: scripts/pr_artifacts_check.ts
-    symbol: evaluate
-    kind: function
-  - path: scripts/render_pr_artifacts.ts
-    symbol: renderContractMarkdown
+  - path: .github/workflows/tofu.yml
+    symbol: tofu_ci
+    kind: file_new
+  - path: .github/workflows/auto-release.yml
+    symbol: auto_release
     kind: file_new
 touch:
-  - docs/intent.md
-  - docs/vision/VISION.md
   - docs/milestones/alpha.yaml
-  - infra/github/variables.tf
-  - scripts/pr_artifacts.ts
-  - scripts/pr_artifacts.test.ts
-  - scripts/pr_artifacts_check.ts
-  - scripts/pr_artifacts_check.test.ts
-  - scripts/render_pr_artifacts.ts
-  - scripts/render_pr_artifacts.test.ts
-  - .github/PULL_REQUEST_TEMPLATE.md
+  - scripts/auto_release.ts
+  - scripts/auto_release.test.ts
+  - .github/workflows/tofu.yml
+  - .github/workflows/auto-release.yml
 tests_frozen: []
 verify_commands:
-  - bun test scripts/validate_adlc.test.ts scripts/pr_artifacts.test.ts scripts/pr_artifacts_check.test.ts scripts/render_pr_artifacts.test.ts scripts/milestone_release.test.ts
-  - bun scripts/validate_adlc.ts .
+  - bun test scripts/auto_release.test.ts
   - actionlint .github/workflows/*.yml
   - gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner
-done_when: All 5 Bun test suites pass, ADLC validation passes, actionlint reports 0 errors, and gitleaks reports 0 leaks.
-max_diff_lines: 650
+done_when: auto_release unit tests pass, actionlint reports 0 errors, and gitleaks reports 0 leaks.
+max_diff_lines: 350
 updated: "2026-12-28"

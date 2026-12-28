@@ -1,0 +1,42 @@
+schema_version: task/1
+id: QUI-T-004-01
+spec: QUI-S-004
+milestone: QUI-M-ALPHA
+repo: quilombo
+title: Implement Option A PR Artifacts, Contract Renderer & PR Template
+objective: Align Intent/Vision/OpenTofu (.github repo), update pr_artifacts.ts and pr_artifacts_check.ts to Option A (Contract, mandatory HEAD-pinned Proof, Review, Decisions, Bench A-B), add render_pr_artifacts.ts with tests, and ship PULL_REQUEST_TEMPLATE.md.
+executor_hint: local
+acs:
+  - AC-1
+  - AC-2
+  - AC-3
+anchors:
+  - path: scripts/pr_artifacts.ts
+    symbol: deleteArtifact
+    kind: function
+  - path: scripts/pr_artifacts_check.ts
+    symbol: evaluate
+    kind: function
+  - path: scripts/render_pr_artifacts.ts
+    symbol: renderContractMarkdown
+    kind: file_new
+  - path: .github/PULL_REQUEST_TEMPLATE.md
+    symbol: pr_template
+    kind: file_new
+touch:
+  - docs/intent.md
+  - docs/vision/VISION.md
+  - infra/github/variables.tf
+  - scripts/pr_artifacts.ts
+  - scripts/pr_artifacts.test.ts
+  - scripts/pr_artifacts_check.ts
+  - scripts/pr_artifacts_check.test.ts
+  - scripts/render_pr_artifacts.ts
+  - scripts/render_pr_artifacts.test.ts
+  - .github/PULL_REQUEST_TEMPLATE.md
+tests_frozen: []
+verify_commands:
+  - bun test scripts/pr_artifacts.test.ts scripts/pr_artifacts_check.test.ts scripts/render_pr_artifacts.test.ts
+done_when: All Option A PR artifact tests and Contract renderer tests pass 100%.
+max_diff_lines: 650
+updated: "2026-12-28"

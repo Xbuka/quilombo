@@ -1,5 +1,5 @@
 schema_version: spec/1
-id: QUI-S-005
+id: QUI-S-004
 repo: quilombo
 app: ci
 milestone: QUI-M-ALPHA
@@ -59,5 +59,5 @@ acs:
     recipe: bun test scripts/render_pr_artifacts.test.ts
     threshold: "100% pass"
 tasks:
-  - QUI-T-005-01
+  - QUI-T-004-01
 updated: "2026-12-28"
