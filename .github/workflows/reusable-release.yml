@@ -1,0 +1,51 @@
+name: reusable-release
+
+on:
+  workflow_call:
+    inputs:
+      milestone:
+        description: "Milestone version (alpha, beta, v0.1, v0.2, v0.3, v0.4, v1.0)"
+        required: true
+        type: string
+      publish:
+        description: "Publish GitHub Release (must run on main)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: milestone-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout target repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          path: target
+      - name: Checkout quilombo release engine
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: Xbuka/quilombo
+          ref: main
+          path: quilombo
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            schemas
+            mise.toml
+      - name: Setup bun
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          working_directory: quilombo
+          install_args: bun
+      - name: Build milestone release bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MILESTONE: ${{ inputs.milestone }}
+          MODE_FLAG: ${{ inputs.publish && '--publish' || '--dry-run' }}
+        run: bun quilombo/scripts/milestone_release.ts --repo target --milestone "$MILESTONE" "$MODE_FLAG"

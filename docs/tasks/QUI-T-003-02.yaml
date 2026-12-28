@@ -1,0 +1,30 @@
+schema_version: task/1
+id: QUI-T-003-02
+spec: QUI-S-003
+milestone: QUI-M-ALPHA
+repo: quilombo
+title: Implement Milestone Release Packager & Reusable Workflow
+objective: Build deterministic milestone_release.ts generating RELEASE_NOTES.md, release bundle tar.gz, and SHA256SUMS with fail-closed ADLC validation and main-only publish guard, plus reusable-release.yml.
+executor_hint: local
+acs:
+  - AC-3
+  - AC-4
+anchors:
+  - path: scripts/milestone_release.ts
+    symbol: buildMilestoneRelease
+    kind: file_new
+  - path: .github/workflows/reusable-release.yml
+    symbol: reusable_release
+    kind: file_new
+touch:
+  - scripts/milestone_release.ts
+  - scripts/milestone_release.test.ts
+  - .github/workflows/reusable-release.yml
+  - mise.toml
+tests_frozen: []
+verify_commands:
+  - bun test scripts/milestone_release.test.ts
+  - actionlint .github/workflows/reusable-release.yml
+done_when: Unit tests and dry-run alpha release bundle succeed cleanly and off-main --publish is refused fail-closed.
+max_diff_lines: 500
+updated: "2026-12-28"

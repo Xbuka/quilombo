@@ -1,0 +1,48 @@
+name: pr-artifacts
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR number"
+        required: true
+
+permissions:
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: pr-artifacts-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  status:
+    name: pr-artifacts
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout quilombo main (canonical rule)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: Xbuka/quilombo
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            schemas
+            mise.toml
+      - name: Setup bun
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: bun
+      - name: Evaluate and set pr-artifacts status
+        if: hashFiles('scripts/pr_artifacts_check.ts') != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+        run: bun scripts/pr_artifacts_check.ts --repo "$GITHUB_REPOSITORY" --pr "$PR"

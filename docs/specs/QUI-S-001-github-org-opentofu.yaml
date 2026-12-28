@@ -1,0 +1,55 @@
+schema_version: spec/1
+id: QUI-S-001
+repo: quilombo
+app: infra
+milestone: QUI-M-ALPHA
+title: GitHub Org-as-Code OpenTofu Configuration (Xbuka)
+why: Manage the six Xbuka repositories, main branch rulesets, CODEOWNERS protection, and Plane 2 lease/executor labels declaratively in OpenTofu instead of manual clicks.
+delivery: draft
+risk_class: high
+owner_only: true
+depends_on: []
+in_scope:
+  - OpenTofu configuration for Xbuka org (versions, variables, repos, labels, rulesets, outputs)
+  - CODEOWNERS protecting intent, vision, schemas, infra, and workflows
+  - Owner runbook covering tofu init, import of existing repos, plan, and owner-only apply
+out_of_scope:
+  - Running tofu apply without owner approval and credentials
+  - GitHub App creation and org runner registration (scheduled for v0.3)
+anchors:
+  - path: infra/github/repos.tf
+    symbol: github_repository.boiuna
+    kind: file_new
+  - path: infra/github/rulesets.tf
+    symbol: github_repository_ruleset.main
+    kind: file_new
+  - path: .github/CODEOWNERS
+    symbol: codeowners_rules
+    kind: file_new
+verify_layers:
+  - security
+  - ci
+  - docs
+acs:
+  - id: AC-1
+    layer: ci
+    statement: OpenTofu files define all six Boiuna repos, Plane 2 lease/executor labels, and PR-only main rulesets
+    oracle: HCL files present and parseable with zero secrets, IPs, or local paths
+    recipe: Inspect infra/github/*.tf and run gitleaks scan
+    threshold: "6 repos, 9 labels, 0 secrets"
+  - id: AC-2
+    layer: docs
+    statement: Owner runbook documents safe import, plan, and owner-only apply flow
+    oracle: Runbook exists with no secret values or hardcoded local paths
+    recipe: Read infra/github/README.md and run ADLC validator
+    threshold: "exit code 0"
+diagrams:
+  - title: OpenTofu Org-as-Code Flow
+    mermaid: |
+      flowchart LR
+        TF["infra/github/*.tf (quilombo)"] --> PLAN["tofu plan (PR review)"]
+        PLAN --> APPLY["Owner-only tofu apply"]
+        APPLY --> ORG["Xbuka org (6 repos, rulesets, labels)"]
+tasks:
+  - QUI-T-001-01
+updated: "2026-12-28"

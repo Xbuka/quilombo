@@ -1,0 +1,41 @@
+name: ADLC Check
+
+on:
+  pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        description: Optional ref to check out
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  adlc-check:
+    name: adlc-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: jdx/mise-action@v3
+      - name: Run ADLC validator tests
+        run: mise run test
+      - name: Validate ADLC contracts
+        run: mise run validate-adlc
+      - name: Lint workflows
+        run: mise run lint-workflows
+
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

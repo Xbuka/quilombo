@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://boiuna.xbuka.local/schemas/spec.schema.json",
+  "title": "Boiuna Spec Contract (spec/1)",
+  "description": "Plane 1 Git contract for specs. Live execution state belongs in GitHub Plane 2 leases (no 'running' status allowed). References use AST anchors only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "repo",
+    "milestone",
+    "title",
+    "why",
+    "delivery",
+    "risk_class",
+    "owner_only",
+    "depends_on",
+    "in_scope",
+    "out_of_scope",
+    "anchors",
+    "verify_layers",
+    "acs",
+    "tasks",
+    "updated"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "spec/1"
+    },
+    "id": {
+      "$ref": "ast_anchor.schema.json#/$defs/spec_id"
+    },
+    "repo": {
+      "$ref": "ast_anchor.schema.json#/$defs/repo_enum"
+    },
+    "app": {
+      "type": "string",
+      "minLength": 1
+    },
+    "milestone": {
+      "$ref": "ast_anchor.schema.json#/$defs/milestone_id"
+    },
+    "title": {
+      "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+    },
+    "why": {
+      "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+    },
+    "delivery": {
+      "type": "string",
+      "enum": ["draft", "approved", "partial", "implemented-unverified", "verified"]
+    },
+    "risk_class": {
+      "type": "string",
+      "enum": ["low", "medium", "high", "critical"]
+    },
+    "owner_only": {
+      "type": "boolean"
+    },
+    "depends_on": {
+      "type": "array",
+      "items": {
+        "$ref": "ast_anchor.schema.json#/$defs/spec_id"
+      }
+    },
+    "in_scope": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+      }
+    },
+    "out_of_scope": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+      }
+    },
+    "anchors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "ast_anchor.schema.json#/$defs/ast_anchor"
+      }
+    },
+    "verify_layers": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "unit",
+          "integration",
+          "contract",
+          "property",
+          "mutation",
+          "perf",
+          "security",
+          "ux",
+          "e2e",
+          "smoke",
+          "acceptance",
+          "formal",
+          "docs",
+          "ci",
+          "trace",
+          "sandbox",
+          "judge",
+          "schema"
+        ]
+      }
+    },
+    "acs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "layer", "statement", "oracle", "recipe", "threshold"],
+        "properties": {
+          "id": {
+            "$ref": "ast_anchor.schema.json#/$defs/ac_id"
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "unit",
+              "integration",
+              "contract",
+              "property",
+              "mutation",
+              "perf",
+              "security",
+              "ux",
+              "e2e",
+              "smoke",
+              "acceptance",
+              "formal",
+              "docs",
+              "ci",
+              "trace",
+              "sandbox",
+              "judge",
+              "schema"
+            ]
+          },
+          "statement": {
+            "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+          },
+          "oracle": {
+            "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+          },
+          "recipe": {
+            "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+          },
+          "threshold": {
+            "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+          }
+        }
+      }
+    },
+    "diagrams": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "mermaid"],
+        "properties": {
+          "title": {
+            "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+          },
+          "mermaid": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "$ref": "ast_anchor.schema.json#/$defs/task_id"
+      }
+    },
+    "updated": {
+      "$ref": "ast_anchor.schema.json#/$defs/iso_date"
+    }
+  }
+}

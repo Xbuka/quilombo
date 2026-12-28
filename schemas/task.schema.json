@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://boiuna.xbuka.local/schemas/task.schema.json",
+  "title": "Boiuna Task Contract (task/1)",
+  "description": "Plane 1 Git contract for executable task slices. Live lease/claim state lives in GitHub Plane 2. References use AST anchors only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "spec",
+    "milestone",
+    "repo",
+    "title",
+    "objective",
+    "executor_hint",
+    "acs",
+    "anchors",
+    "touch",
+    "tests_frozen",
+    "verify_commands",
+    "done_when",
+    "max_diff_lines",
+    "updated"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "task/1"
+    },
+    "id": {
+      "$ref": "ast_anchor.schema.json#/$defs/task_id"
+    },
+    "spec": {
+      "$ref": "ast_anchor.schema.json#/$defs/spec_id"
+    },
+    "milestone": {
+      "$ref": "ast_anchor.schema.json#/$defs/milestone_id"
+    },
+    "repo": {
+      "$ref": "ast_anchor.schema.json#/$defs/repo_enum"
+    },
+    "title": {
+      "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+    },
+    "objective": {
+      "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+    },
+    "executor_hint": {
+      "type": "string",
+      "enum": ["any", "frontier", "local", "copilot", "claude", "grio", "owner"]
+    },
+    "acs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "ast_anchor.schema.json#/$defs/ac_id"
+      }
+    },
+    "anchors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "ast_anchor.schema.json#/$defs/ast_anchor"
+      }
+    },
+    "touch": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "ast_anchor.schema.json#/$defs/repo_rel_path"
+      }
+    },
+    "tests_frozen": {
+      "type": "array",
+      "items": {
+        "$ref": "ast_anchor.schema.json#/$defs/repo_rel_path"
+      }
+    },
+    "verify_commands": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+      }
+    },
+    "done_when": {
+      "$ref": "ast_anchor.schema.json#/$defs/no_line_anchor_string"
+    },
+    "max_diff_lines": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 750
+    },
+    "updated": {
+      "$ref": "ast_anchor.schema.json#/$defs/iso_date"
+    }
+  }
+}

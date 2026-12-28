@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://boiuna.xbuka.local/schemas/ast_anchor.schema.json",
+  "title": "Boiuna Shared ADLC Primitives & AST Anchor",
+  "description": "Shared canonical definitions across milestone/1, spec/1, and task/1. Forbids line numbers and local home paths fail-closed.",
+  "$defs": {
+    "repo_enum": {
+      "type": "string",
+      "enum": ["quilombo", "chapeleira", "escarlate", "tempo", "capoeira", "paje"]
+    },
+    "milestone_id": {
+      "type": "string",
+      "pattern": "^(QUI|CHA|ESC|TEM|CAP|PAJ)-M-(ALPHA|BETA|V[0-9]+(\\.[0-9]+)?)$"
+    },
+    "spec_id": {
+      "type": "string",
+      "pattern": "^(QUI|CHA|ESC|TEM|CAP|PAJ)-S-[0-9]{3}$"
+    },
+    "task_id": {
+      "type": "string",
+      "pattern": "^(QUI|CHA|ESC|TEM|CAP|PAJ)-T-[0-9]{3}-[0-9]{2}$"
+    },
+    "ac_id": {
+      "type": "string",
+      "pattern": "^(AC|BC)-[0-9]+$"
+    },
+    "iso_date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "no_line_anchor_string": {
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "pattern": ":[0-9]+|#L[0-9]+|/Users/"
+      }
+    },
+    "repo_rel_path": {
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "pattern": "^/|^[A-Za-z]:\\\\|\\.\\.|:[0-9]+|#L[0-9]+|/Users/"
+      }
+    },
+    "ast_anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "symbol", "kind"],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/repo_rel_path"
+        },
+        "symbol": {
+          "$ref": "#/$defs/no_line_anchor_string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "function",
+            "method",
+            "struct",
+            "trait",
+            "enum",
+            "module",
+            "class",
+            "interface",
+            "const",
+            "test",
+            "schema",
+            "config_key",
+            "section",
+            "file_new"
+          ]
+        },
+        "ast_hash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{16,64}$"
+        }
+      }
+    }
+  }
+}

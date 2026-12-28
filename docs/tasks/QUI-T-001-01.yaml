@@ -1,0 +1,36 @@
+schema_version: task/1
+id: QUI-T-001-01
+spec: QUI-S-001
+milestone: QUI-M-ALPHA
+repo: quilombo
+title: Author OpenTofu GitHub Org Config, CODEOWNERS & Owner Runbook
+objective: Create declarative OpenTofu configs for the six Xbuka repositories, main branch rulesets, Plane 2 lease/executor labels, CODEOWNERS, and an owner-only import/plan/apply runbook.
+executor_hint: frontier
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: infra/github/repos.tf
+    symbol: github_repository.boiuna
+    kind: file_new
+  - path: infra/github/rulesets.tf
+    symbol: github_repository_ruleset.main
+    kind: file_new
+  - path: .github/CODEOWNERS
+    symbol: codeowners_rules
+    kind: file_new
+touch:
+  - .gitignore
+  - .github/CODEOWNERS
+  - infra/github/versions.tf
+  - infra/github/variables.tf
+  - infra/github/repos.tf
+  - infra/github/rulesets.tf
+  - infra/github/outputs.tf
+  - infra/github/README.md
+tests_frozen: []
+verify_commands:
+  - gitleaks detect --no-git --source infra/github
+done_when: All OpenTofu files, CODEOWNERS, and owner runbook exist with zero secrets or local paths.
+max_diff_lines: 350
+updated: "2026-12-28"

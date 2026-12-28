@@ -1,0 +1,8 @@
+# Owner-protected Plane 1 contracts, security floor, and platform infrastructure.
+# Replace @Xbuka/owners with the org team or owner handle when org teams are configured.
+/docs/intent.md @EduardoShibukawa
+/docs/vision/ @EduardoShibukawa
+/schemas/ @EduardoShibukawa
+/infra/ @EduardoShibukawa
+/.github/workflows/ @EduardoShibukawa
+/.github/CODEOWNERS @EduardoShibukawa

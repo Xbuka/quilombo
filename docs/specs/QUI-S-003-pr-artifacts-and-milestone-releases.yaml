@@ -1,0 +1,74 @@
+schema_version: spec/1
+id: QUI-S-003
+repo: quilombo
+app: ci
+milestone: QUI-M-ALPHA
+title: PR Artifacts Publisher, Status Check & Milestone Release Engine
+why: Enforce PR-only entry to main with SHA-pinned PR Artifacts and deterministic per-milestone GitHub Releases carrying artifact bundles, SHA256SUMS, and release notes across all Boiuna repositories.
+delivery: draft
+risk_class: medium
+owner_only: false
+depends_on:
+  - QUI-S-002
+in_scope:
+  - Codify PR-only, SHA-pinned PR Artifacts, and per-milestone release rules in Intent and Vision
+  - Align OpenTofu repo default visibility to private matching live Xbuka repositories
+  - Provide .gitleaks.toml covering secrets, homelab IPs, hostnames, and host:port URLs
+  - Provide Bun/TS pr_artifacts.ts publisher and pr_artifacts_check.ts status evaluator with tests
+  - Provide Bun/TS milestone_release.ts packager (RELEASE_NOTES.md, tar.gz bundle, SHA256SUMS, fail-closed --publish) with tests
+  - Provide pr-artifacts.yml and reusable-release.yml GitHub Actions workflows
+out_of_scope:
+  - Automatic merging of Pull Requests into main (owner-only)
+  - Publishing tags or GitHub Releases before a milestone PR merges to main
+  - Running OpenTofu apply against the live GitHub organization
+anchors:
+  - path: scripts/pr_artifacts.ts
+    symbol: publish
+    kind: file_new
+  - path: scripts/pr_artifacts_check.ts
+    symbol: evaluate
+    kind: file_new
+  - path: scripts/milestone_release.ts
+    symbol: buildMilestoneRelease
+    kind: file_new
+  - path: .github/workflows/pr-artifacts.yml
+    symbol: pr_artifacts
+    kind: file_new
+  - path: .github/workflows/reusable-release.yml
+    symbol: reusable_release
+    kind: file_new
+verify_layers:
+  - unit
+  - contract
+  - schema
+  - ci
+  - security
+acs:
+  - id: AC-1
+    layer: security
+    statement: pr_artifacts.ts refuses script tags, external src/href, local home paths, and gitleaks findings before any network call
+    oracle: unit tests assert Refused with zero API calls for every forbidden pattern
+    recipe: bun test scripts/pr_artifacts.test.ts
+    threshold: "100% pass"
+  - id: AC-2
+    layer: contract
+    statement: pr_artifacts_check.ts evaluates Boiuna YAML contracts (milestones, specs, tasks) plus legacy spec paths and handles pending, failure, and success deterministically
+    oracle: fixture-based unit tests pass with zero network access
+    recipe: bun test scripts/pr_artifacts_check.test.ts
+    threshold: "100% pass"
+  - id: AC-3
+    layer: contract
+    statement: milestone_release.ts validates ADLC contracts first, emits deterministic RELEASE_NOTES.md, bundle tar.gz, and SHA256SUMS for SemVer-mapped milestones, rejects local home paths, and refuses --publish off main
+    oracle: unit tests and dry-run bundle generation succeed; off-main publish exits non-zero
+    recipe: bun test scripts/milestone_release.test.ts
+    threshold: "100% pass"
+  - id: AC-4
+    layer: ci
+    statement: pr-artifacts.yml and reusable-release.yml pass actionlint with zero errors and keep OpenTofu default visibility private
+    oracle: actionlint exits 0 and variables.tf sets visibility private for all six repos
+    recipe: actionlint .github/workflows/*.yml
+    threshold: "0 errors"
+tasks:
+  - QUI-T-003-01
+  - QUI-T-003-02
+updated: "2026-12-28"

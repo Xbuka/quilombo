@@ -1,0 +1,55 @@
+schema_version: milestone/1
+id: QUI-M-V1.0
+version: v1.0
+kind: improvement
+repo: quilombo
+scope: global
+active_repos:
+  - quilombo
+  - chapeleira
+  - escarlate
+  - tempo
+  - capoeira
+  - paje
+title: Ideal Vision — Complete Portable Boiuna Platform
+objective: Operate the closed-loop ADLC/ACP platform continuously across Boiuna repos and at least one external consulting-style repo with proven north-star gains and zero vendor lock-in.
+depends_on:
+  - QUI-M-V0.4
+in_scope:
+  - All test and verify layers active per artifact type (including UX screenshots/video/trace, property/fuzz, opt-in mutation, and formal verification pilots on critical paths)
+  - Graduated autonomy L1 -> L2 -> low-risk L3 pilot with kill switch and sampled human audit
+  - Reference-aware code graph (SCIP/LSP with tree-sitter fallback) in viny where savings are proven
+  - Continuous improvement loop (traces -> mefisto -> hypothesis -> paje autoresearch -> keep/discard -> human promotion)
+  - Consulting readiness proved on at least one external non-Boiuna repository
+out_of_scope:
+  - Removing human ownership over intent, risk policy, or core promotions
+  - High or critical risk auto-merge
+exit_criteria:
+  - id: EC-1
+    statement: Sustained improvement in at least one north-star metric with zero regression in the other
+    metric: north_star_window
+    threshold: ">= 30 real Gold tasks; defect recurrence < 5% OR verified_changes/USD > baseline * 1.10"
+    proof: tempo/mefisto Gold longitudinal rollup with source_digest verification
+  - id: EC-2
+    statement: Open-standard portability verified by swapping observability exporter and secrets adapter with zero core edits
+    metric: adapter_swap_core_diff_lines
+    threshold: "== 0"
+    proof: passing integration test matrix (local vs Student Pack adapters)
+  - id: EC-3
+    statement: External consulting-style repository attached and verified end-to-end
+    metric: external_repo_verified_cycle
+    threshold: ">= 1 complete verified cycle"
+    proof: external repo run_record/1 and PR Artifacts receipt
+nfr_tradeoffs:
+  improves:
+    - Long-term software quality, delivery cost, and consulting reuse
+    - Zero vendor lock-in after Student Pack expiry
+  degrades:
+    - Ongoing discipline required to audit autonomy and prune rules
+  mitigation: Periodic human audits, rule false-block scoring, and immutable safety floor.
+specs: []
+status: planned
+related:
+  - docs/intent.md
+  - docs/vision/VISION.md
+updated: "2026-12-28"

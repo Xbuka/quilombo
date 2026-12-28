@@ -1,0 +1,51 @@
+schema_version: spec/1
+id: QUI-S-002
+repo: quilombo
+app: ci
+milestone: QUI-M-ALPHA
+title: Reusable CI/CD Workflows, Atomic Lease & ADLC Validator
+why: Give every Boiuna repo shared mise+bun workflows, atomic GitHub Plane 2 task claiming, and a deterministic validator enforcing AST-only YAML contracts.
+delivery: draft
+risk_class: medium
+owner_only: false
+depends_on: []
+in_scope:
+  - mise.toml pinning bun, actionlint, gitleaks, and opentofu
+  - Pure Bun/TS ADLC schema validator (scripts/validate_adlc.ts) with unit and negative tests
+  - Reusable GitHub Actions workflows (adlc-check, task-lease, reusable-rust, reusable-elixir, reusable-python, reusable-bun)
+out_of_scope:
+  - Cloud deployment targets (scheduled for v0.4)
+  - Self-hosted GPU runner registration (scheduled for v0.2)
+anchors:
+  - path: scripts/validate_adlc.ts
+    symbol: validateRepos
+    kind: file_new
+  - path: .github/workflows/task-lease.yml
+    symbol: claim_or_release_lease
+    kind: file_new
+  - path: .github/workflows/adlc-check.yml
+    symbol: adlc_check
+    kind: file_new
+verify_layers:
+  - unit
+  - contract
+  - schema
+  - ci
+  - security
+acs:
+  - id: AC-1
+    layer: schema
+    statement: validate_adlc.ts validates milestone/1, spec/1, and task/1 across all six repos, rejecting line numbers, local paths, and live running state
+    oracle: exit code 0 on clean repos and non-zero on negative fixtures
+    recipe: bun test && bun scripts/validate_adlc.ts
+    threshold: "100% pass"
+  - id: AC-2
+    layer: ci
+    statement: All GitHub Actions workflows pass actionlint with atomic concurrency locking on task-lease.yml
+    oracle: actionlint exits 0 with zero errors
+    recipe: actionlint .github/workflows/*.yml
+    threshold: "0 errors"
+tasks:
+  - QUI-T-002-01
+  - QUI-T-002-02
+updated: "2026-12-28"

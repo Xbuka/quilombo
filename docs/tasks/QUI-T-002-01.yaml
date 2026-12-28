@@ -1,0 +1,29 @@
+schema_version: task/1
+id: QUI-T-002-01
+spec: QUI-S-002
+milestone: QUI-M-ALPHA
+repo: quilombo
+title: Create mise.toml and Bun/TS ADLC Schema Validator
+objective: Implement scripts/validate_adlc.ts validating milestone/1, spec/1, and task/1 YAML contracts with cross-reference checks, zero line-number enforcement, and positive/negative Bun tests.
+executor_hint: local
+acs:
+  - AC-1
+anchors:
+  - path: scripts/validate_adlc.ts
+    symbol: validateRepos
+    kind: file_new
+  - path: scripts/validate_adlc.test.ts
+    symbol: validate_adlc_tests
+    kind: file_new
+touch:
+  - mise.toml
+  - package.json
+  - scripts/validate_adlc.ts
+  - scripts/validate_adlc.test.ts
+tests_frozen: []
+verify_commands:
+  - bun test
+  - bun scripts/validate_adlc.ts .
+done_when: bun test passes all positive and negative fail-closed tests and validate_adlc.ts passes on all six repos.
+max_diff_lines: 450
+updated: "2026-12-28"
