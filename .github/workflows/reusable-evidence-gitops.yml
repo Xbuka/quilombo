@@ -1,0 +1,210 @@
+name: Reusable Evidence & Calibration GitOps
+
+on:
+  workflow_call:
+    inputs:
+      dry_run:
+        description: Run tempo CLIs and privacy guards without opening a GitOps PR
+        type: boolean
+        required: false
+        default: true
+      target_repo:
+        description: Target repository (owner/name) for sanitized GitOps outputs
+        type: string
+        required: false
+        default: "Xbuka/lago"
+      quilombo_ref:
+        description: Pinned Xbuka/quilombo SHA or tag
+        type: string
+        required: false
+        default: "16f95683b13e28b4aa3c1f8489318916859318a9"
+      tempo_ref:
+        description: Pinned Xbuka/tempo SHA or tag
+        type: string
+        required: false
+        default: "4b4069d07664c7be16980ebd35f0d9a283ffa9d3"
+    secrets:
+      gitops_token:
+        description: Optional token with pull-requests write access on target_repo
+        required: false
+
+permissions:
+  contents: read
+  pull-requests: write
+  actions: read
+
+jobs:
+  evidence:
+    name: evidence-gitops
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout quilombo (pinned)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Xbuka/quilombo
+          ref: ${{ inputs.quilombo_ref }}
+          path: quilombo
+          persist-credentials: false
+
+      - name: Checkout tempo (pinned v0.1.0)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Xbuka/tempo
+          ref: ${{ inputs.tempo_ref }}
+          path: tempo
+          persist-credentials: false
+
+      - name: Checkout target repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.target_repo }}
+          path: target
+          fetch-depth: 50
+          persist-credentials: false
+
+      - name: Setup mise (tempo toolchain)
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          working_directory: tempo
+
+      - name: Install tempo Python environment and quilombo CLI tools
+        shell: bash
+        run: |
+          (cd tempo && uv sync --frozen)
+          mise trust -y quilombo/mise.toml
+          mise -C quilombo install bun@1.5.0 gitleaks@8.28.0
+
+      - name: Emit sanitized CI run_record/1 seed
+        shell: bash
+        env:
+          REPO_NAME: ${{ github.event.repository.name }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          ROOT="$PWD"
+          mkdir -p "$ROOT/work/run_records" "$ROOT/work/empty_corpus" "$ROOT/work/empty_hkit" \
+            "$ROOT/work/out/docs/baselines" "$ROOT/work/out/policies"
+          NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          mise -C quilombo x bun@1.5.0 -- bun "$ROOT/quilombo/scripts/emit_run_record.ts" \
+            --repo "$REPO_NAME" \
+            --sha "$HEAD_SHA" \
+            --workflow ci \
+            --command "evidence-gitops-ci" \
+            --exit-code 0 \
+            --started-at "$NOW" \
+            --finished-at "$NOW" \
+            --out "$ROOT/work/run_records/gitops-ci.json"
+          mise -C quilombo x bun@1.5.0 -- bun -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const dir = process.argv[1];
+            const out = process.argv[2];
+            const lines = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort()
+              .map((f) => JSON.stringify(JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"))));
+            fs.writeFileSync(out, lines.join("\n") + "\n");
+          ' "$ROOT/work/run_records" "$ROOT/work/run_records.jsonl"
+
+      - name: Run tempo Evidence & Calibration CLIs (zero raw Bronze)
+        shell: bash
+        run: |
+          ROOT="$PWD"
+          cd tempo
+          TEMPO_CORPUS_ROOT="$ROOT/work/empty_corpus" uv run tempo-medallion run \
+            --run-records-dir "$ROOT/work/run_records" \
+            --out-dir "$ROOT/work/medallion" \
+            --hkit-storage "$ROOT/work/empty_hkit"
+          uv run tempo-git-pr-metrics \
+            --repo "$ROOT/target" \
+            --out "$ROOT/work/medallion/gold/gold_git_pr_metrics.parquet"
+          uv run tempo-baselines \
+            --medallion-dir "$ROOT/work/medallion" \
+            --bands "$ROOT/target/policies/bands.yaml" \
+            --out-dir "$ROOT/work/out/docs/baselines"
+          uv run tempo-rule-scores \
+            --repo "$ROOT/target" \
+            --gold-run-records "$ROOT/work/medallion/gold/gold_run_records.parquet" \
+            --out "$ROOT/work/out/policies/rule_scores.json"
+          uv run tempo-judge-eval \
+            --rubric evals/judge/artifact_discipline/rubric.json \
+            --gold evals/judge/artifact_discipline/gold.jsonl \
+            --out "$ROOT/work/judge_eval.json"
+          uv run tempo-judge-eval \
+            --rubric evals/saci/rubric.json \
+            --gold evals/saci/gold.jsonl \
+            --render-review "$ROOT/work/out/docs/baselines/GOLD_REVIEW.md"
+          uv run tempo-otlp-export \
+            --input "$ROOT/work/run_records.jsonl" \
+            --offline-out "$ROOT/work/otlp_export.jsonl"
+
+      - name: Run fail-closed Bronze guard and gitleaks scan
+        shell: bash
+        run: |
+          ROOT="$PWD"
+          mise -C quilombo x bun@1.5.0 -- bun "$ROOT/quilombo/scripts/evidence_guard.ts" \
+            --dir "$ROOT/work/out"
+          mise -C quilombo x gitleaks@8.28.0 -- gitleaks detect \
+            --no-git \
+            --source "$ROOT/work/out" \
+            --config "$ROOT/quilombo/.gitleaks.toml" \
+            --no-banner --redact
+
+      - name: Render control-band summary and eligibility
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          TARGET_REPO: ${{ inputs.target_repo }}
+        run: |
+          ROOT="$PWD"
+          ARGS=(
+            --baselines "$ROOT/work/out/docs/baselines/baselines.json"
+            --rule-scores "$ROOT/work/out/policies/rule_scores.json"
+            --judge-eval "$ROOT/work/judge_eval.json"
+            --warnings 0
+            --target-repo "$TARGET_REPO"
+            --out-md "$ROOT/work/summary.md"
+            --out-json "$ROOT/work/summary.json"
+          )
+          if [ "$DRY_RUN" = "true" ]; then ARGS+=(--dry-run); fi
+          mise -C quilombo x bun@1.5.0 -- bun "$ROOT/quilombo/scripts/evidence_gitops_summary.ts" "${ARGS[@]}"
+          cat "$ROOT/work/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload sanitized Evidence GitOps summary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-gitops-summary
+          path: |
+            work/summary.md
+            work/summary.json
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Open GitOps PR (skipped in dry-run)
+        if: inputs.dry_run != true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.gitops_token || github.token }}
+          TARGET_REPO: ${{ inputs.target_repo }}
+        run: |
+          ROOT="$PWD"
+          mkdir -p "$ROOT/target/docs/baselines" "$ROOT/target/policies"
+          cp -R "$ROOT/work/out/docs/baselines/." "$ROOT/target/docs/baselines/"
+          cp "$ROOT/work/out/policies/rule_scores.json" "$ROOT/target/policies/rule_scores.json"
+          cd "$ROOT/target"
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No sanitized evidence diff detected; 0 PRs opened."
+            exit 0
+          fi
+          BRANCH="gitops/evidence-$(date -u +%Y-%m-%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          gh auth setup-git
+          git checkout -b "$BRANCH"
+          git add docs/baselines policies/rule_scores.json
+          git commit -m "chore(gitops): refresh sanitized evidence baselines"
+          git push --force-with-lease origin "$BRANCH"
+          LABELS="$(mise -C "$ROOT/quilombo" x bun@1.5.0 -- bun -e 'const s = require(process.argv[1]); console.log(s.labels.join(","));' "$ROOT/work/summary.json")"
+          gh pr create --repo "$TARGET_REPO" --base main --head "$BRANCH" \
+            --title "chore(gitops): refresh sanitized evidence baselines" \
+            --body-file "$ROOT/work/summary.md" \
+            --label "$LABELS"

@@ -1,0 +1,45 @@
+name: evidence-gitops
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run CLIs and guards without opening a GitOps PR"
+        required: false
+        default: true
+        type: boolean
+      target_repo:
+        description: "Target repository (owner/name)"
+        required: false
+        default: "Xbuka/lago"
+        type: string
+  pull_request:
+    paths:
+      - ".github/workflows/reusable-evidence-gitops.yml"
+      - ".github/workflows/evidence-gitops.yml"
+      - ".github/actions/emit-run-record/**"
+      - "scripts/emit_run_record.ts"
+      - "scripts/evidence_guard.ts"
+      - "scripts/evidence_gitops_summary.ts"
+
+permissions:
+  contents: read
+  pull-requests: write
+  actions: read
+
+concurrency:
+  group: evidence-gitops-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    uses: ./.github/workflows/reusable-evidence-gitops.yml
+    with:
+      dry_run: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != false) || (github.event_name == 'schedule' && vars.EVIDENCE_GITOPS_LIVE != 'true') }}
+      target_repo: ${{ inputs.target_repo || 'Xbuka/lago' }}
+      quilombo_ref: ${{ github.event_name == 'pull_request' && github.sha || '16f95683b13e28b4aa3c1f8489318916859318a9' }}
+      tempo_ref: "4b4069d07664c7be16980ebd35f0d9a283ffa9d3"
+    secrets:
+      gitops_token: ${{ secrets.GITOPS_TOKEN }}

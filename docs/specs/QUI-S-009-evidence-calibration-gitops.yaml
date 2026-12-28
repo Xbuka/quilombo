@@ -5,7 +5,7 @@ app: gitops
 milestone: QUI-M-V0.2
 title: Evidence and Calibration GitOps reusable workflows
 why: ADR-007 assigns continuous evidence freshness to quilombo with no eighth repository. CI must emit sanitized run_record/1 receipts and a scheduled reusable workflow must invoke the tempo CLIs and open GitOps pull requests, keeping raw local Bronze sessions strictly off Git and out of GitHub Actions.
-delivery: approved
+delivery: verified
 risk_class: medium
 owner_only: false
 depends_on:

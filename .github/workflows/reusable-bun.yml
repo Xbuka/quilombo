@@ -2,6 +2,17 @@ name: Reusable Bun CI
 
 on:
   workflow_call:
+    inputs:
+      quilombo_ref:
+        description: Pinned Xbuka/quilombo SHA or tag for receipt emission
+        type: string
+        required: false
+        default: "16f95683b13e28b4aa3c1f8489318916859318a9"
+      emit_run_record:
+        description: Emit sanitized run_record/1 artifact
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: read
@@ -13,7 +24,77 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
-      - run: mise run test
+      - name: Run test
+        id: check_run
+        shell: bash
+        run: |
+          STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          START_SEC="$(date +%s)"
+          set +e
+          mise run test
+          EC=$?
+          set -e
+          END_SEC="$(date +%s)"
+          FINISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          {
+            echo "started_at=${STARTED_AT}"
+            echo "finished_at=${FINISHED_AT}"
+            echo "exit_code=${EC}"
+            echo "latency_s=$(( END_SEC - START_SEC ))"
+          } >> "$GITHUB_OUTPUT"
+          exit "$EC"
+      - name: Checkout quilombo receipt emitter
+        if: always() && inputs.emit_run_record
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Xbuka/quilombo
+          ref: ${{ inputs.quilombo_ref }}
+          path: _quilombo
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            schemas
+            mise.toml
+      - name: Emit sanitized run_record/1
+        id: emit_record
+        if: always() && inputs.emit_run_record
+        shell: bash
+        env:
+          REPO_NAME: ${{ github.event.repository.name }}
+          HEAD_SHA: ${{ github.sha }}
+          CMD_LABEL: "mise run test"
+          EXIT_CODE: ${{ steps.check_run.outputs.exit_code || '1' }}
+          STARTED_AT: ${{ steps.check_run.outputs.started_at }}
+          FINISHED_AT: ${{ steps.check_run.outputs.finished_at }}
+          LATENCY_S: ${{ steps.check_run.outputs.latency_s || '0' }}
+        run: |
+          if [ ! -f _quilombo/scripts/emit_run_record.ts ]; then
+            echo "record_path=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          OUT_PATH="$PWD/_run_record/run_record.json"
+          SCRIPT_PATH="$PWD/_quilombo/scripts/emit_run_record.ts"
+          ARGS=(
+            --repo "$REPO_NAME"
+            --sha "$HEAD_SHA"
+            --workflow ci
+            --command "$CMD_LABEL"
+            --exit-code "$EXIT_CODE"
+            --latency-s "$LATENCY_S"
+            --out "$OUT_PATH"
+          )
+          if [ -n "$STARTED_AT" ]; then ARGS+=(--started-at "$STARTED_AT"); fi
+          if [ -n "$FINISHED_AT" ]; then ARGS+=(--finished-at "$FINISHED_AT"); fi
+          mise -C _quilombo x bun@1.5.0 -- bun "$SCRIPT_PATH" "${ARGS[@]}"
+          echo "record_path=_run_record/run_record.json" >> "$GITHUB_OUTPUT"
+      - name: Upload run_record/1 artifact
+        if: always() && steps.emit_record.outputs.record_path != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: run-record-${{ github.job }}
+          path: _run_record/run_record.json
+          retention-days: 14
+          if-no-files-found: error
 
   secret-scan:
     name: secret-scan
