@@ -10,7 +10,7 @@ Declarative OpenTofu configuration managing all eight public Boiuna repositories
 
 1. Install OpenTofu (`mise install opentofu@1.10.10`).
 2. Authenticate via the org-installed **`boiuna-tofu` GitHub App** (preferred over PATs):
-   - Repository variable `TOFU_APP_ID` (`6433069`)
+   - Repository variable `TOFU_APP_CLIENT_ID` (`Iv23liARARYidX9Suv1a`) — preferred over deprecated `app-id` input (`TOFU_APP_ID` kept as fallback)
    - Repository secret `TOFU_APP_PRIVATE_KEY` (PEM private key; keep local backup in macOS Keychain / Vault, never on disk or in git)
    - App permissions (installed on `Xbuka`, All repositories):
      - **Administration:** Read and write
@@ -84,6 +84,7 @@ tofu apply
 - **Apply guard:** automated CI `tofu apply` on `main` stays gated behind repo variable
   `TOFU_APPLY_ENABLED=true` until the initial imports and first owner-approved apply are
   in place.
+- **Supply-chain hardening:** all external GitHub Actions across `Xbuka/quilombo` are pinned to full commit SHAs (Node 24 runtimes), and org-wide **Immutable Releases** (`enforced_repositories: all`) lock every published SemVer tag and release asset using the draft → upload → publish flow in `scripts/milestone_release.ts`.
 - `prevent_destroy = true` protects every repository from accidental deletion.
 - Public repos retain free GitHub-hosted Actions minutes and rulesets on the Free plan.
 - Org-level self-hosted runner groups are scheduled for `v0.2` / `v0.3`.
