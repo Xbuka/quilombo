@@ -35,7 +35,7 @@ nfr_tradeoffs:
   mitigation: Update pinned SHAs atomically per milestone close alongside release verification.
 specs:
   - QUI-S-007
-status: active
+status: done
 related:
   - docs/intent.md
   - docs/vision/VISION.md
