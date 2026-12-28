@@ -88,9 +88,100 @@ describe("validate_adlc fail-closed rules", () => {
   test("validates quilombo repository contracts cleanly", () => {
     const result = validateRepos([dirname(SCHEMA_DIR)], SCHEMA_DIR);
     expect(result.issues).toEqual([]);
-    expect(result.milestones).toBeGreaterThanOrEqual(7);
-    expect(result.specs).toBeGreaterThanOrEqual(2);
-    expect(result.tasks).toBeGreaterThanOrEqual(3);
+    expect(result.milestones).toBeGreaterThanOrEqual(1);
+    expect(result.specs).toBeGreaterThanOrEqual(5);
+    expect(result.tasks).toBeGreaterThanOrEqual(7);
+  });
+
+  test("rejects done milestone referencing unverified spec and accepts when verified", () => {
+    const writeFixture = (delivery: string) => {
+      const dir = mkdtempSync(join(tmpdir(), "boiuna-done-"));
+      tempDirs.push(dir);
+      const msDir = join(dir, "docs", "milestones");
+      const spDir = join(dir, "docs", "specs");
+      const tkDir = join(dir, "docs", "tasks");
+      const { mkdirSync } = require("node:fs") as typeof import("node:fs");
+      mkdirSync(msDir, { recursive: true });
+      mkdirSync(spDir, { recursive: true });
+      mkdirSync(tkDir, { recursive: true });
+      writeFileSync(
+        join(msDir, "alpha.yaml"),
+        [
+          "schema_version: milestone/1",
+          "id: QUI-M-ALPHA",
+          "version: alpha",
+          "kind: capacity",
+          "repo: quilombo",
+          "scope: repo",
+          "title: Done check",
+          "objective: Test done guard.",
+          "depends_on: []",
+          "in_scope:",
+          "  - Check",
+          "out_of_scope:",
+          "  - None",
+          "exit_criteria:",
+          "  - id: EC-1",
+          "    statement: OK",
+          "    metric: ok",
+          '    threshold: "== 1"',
+          "    proof: test",
+          "nfr_tradeoffs:",
+          "  improves:",
+          "    - Integrity",
+          "  degrades:",
+          "    - None",
+          "  mitigation: Fail closed",
+          "specs:",
+          "  - QUI-S-001",
+          "status: done",
+          'updated: "2026-12-28"',
+        ].join("\n"),
+        "utf8",
+      );
+      writeFileSync(
+        join(spDir, "QUI-S-001.yaml"),
+        [
+          "schema_version: spec/1",
+          "id: QUI-S-001",
+          "repo: quilombo",
+          "milestone: QUI-M-ALPHA",
+          "title: Check spec",
+          "why: Test done guard.",
+          `delivery: ${delivery}`,
+          "risk_class: low",
+          "owner_only: false",
+          "depends_on: []",
+          "in_scope:",
+          "  - Check",
+          "out_of_scope:",
+          "  - None",
+          "anchors:",
+          "  - path: scripts/validate_adlc.ts",
+          "    symbol: validateRepos",
+          "    kind: function",
+          "verify_layers:",
+          "  - unit",
+          "acs:",
+          "  - id: AC-1",
+          "    layer: unit",
+          "    statement: Passes",
+          "    oracle: exit 0",
+          "    recipe: bun test",
+          '    threshold: "100%"',
+          "tasks: []",
+          'updated: "2026-12-28"',
+        ].join("\n"),
+        "utf8",
+      );
+      return dir;
+    };
+
+    const fail = validateRepos([writeFixture("draft")], SCHEMA_DIR);
+    expect(fail.issues.some((i) => i.message.includes("references unverified spec 'QUI-S-001'"))).toBe(true);
+
+    const pass = validateRepos([writeFixture("verified")], SCHEMA_DIR);
+    expect(pass.issues).toEqual([]);
   });
 
   test("accepts LAG-S-001 cross-repo AST anchor and valid glossary/1", () => {

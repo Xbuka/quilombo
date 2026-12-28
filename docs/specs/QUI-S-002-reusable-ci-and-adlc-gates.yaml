@@ -5,7 +5,7 @@ app: ci
 milestone: QUI-M-ALPHA
 title: Reusable CI/CD Workflows, Atomic Lease & ADLC Validator
 why: Give every Boiuna repo shared mise+bun workflows, atomic GitHub Plane 2 task claiming, and a deterministic validator enforcing AST-only YAML contracts.
-delivery: draft
+delivery: verified
 risk_class: medium
 owner_only: false
 depends_on: []

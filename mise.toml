@@ -26,6 +26,10 @@ run = "gitleaks detect --no-git --source ."
 description = "Build dry-run alpha milestone release bundle and SHA256SUMS without tagging or pushing"
 run = "bun scripts/milestone_release.ts --repo . --milestone alpha --dry-run"
 
+[tasks.status]
+description = "Render live Boiuna status dashboard from Plane 1 contracts and GitHub"
+run = "bun scripts/status.ts --brain ../lago . ../chapeleira ../escarlate ../tempo ../capoeira ../paje --github"
+
 [tasks.check]
 description = "Full quilombo deterministic check suite"
 depends = ["test", "validate-adlc", "lint-workflows", "release-dry-run"]

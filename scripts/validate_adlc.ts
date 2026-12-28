@@ -244,8 +244,8 @@ export interface ValidateReposResult {
 export function validateRepos(repoPaths: string[], schemaDir: string): ValidateReposResult {
   const registry = loadSchemaRegistry(schemaDir);
   const issues: ValidationIssue[] = [];
-  const milestoneMap = new Map<string, { file: string; specs: string[] }>();
-  const specMap = new Map<string, { file: string; tasks: string[]; acs: Set<string>; milestone: string }>();
+  const milestoneMap = new Map<string, { file: string; specs: string[]; status: string }>();
+  const specMap = new Map<string, { file: string; tasks: string[]; acs: Set<string>; milestone: string; delivery: string }>();
   const taskMap = new Map<string, { file: string; spec: string; acs: string[]; milestone: string }>();
 
   let checkedFiles = 0;
@@ -285,7 +285,11 @@ export function validateRepos(repoPaths: string[], schemaDir: string): ValidateR
           if (milestoneMap.has(id)) {
             issues.push({ file, path: "$.id", message: `duplicate milestone id '${id}'` });
           } else {
-            milestoneMap.set(id, { file, specs: Array.isArray(parsed.specs) ? (parsed.specs as string[]) : [] });
+            milestoneMap.set(id, {
+              file,
+              specs: Array.isArray(parsed.specs) ? (parsed.specs as string[]) : [],
+              status: typeof parsed.status === "string" ? parsed.status : "",
+            });
           }
         } else if (schemaName === "spec.schema.json") {
           if (specMap.has(id)) {
@@ -302,6 +306,7 @@ export function validateRepos(repoPaths: string[], schemaDir: string): ValidateR
               tasks: Array.isArray(parsed.tasks) ? (parsed.tasks as string[]) : [],
               acs: acIds,
               milestone: typeof parsed.milestone === "string" ? parsed.milestone : "",
+              delivery: typeof parsed.delivery === "string" ? parsed.delivery : "",
             });
           }
         } else if (schemaName === "task.schema.json") {
@@ -322,8 +327,15 @@ export function validateRepos(repoPaths: string[], schemaDir: string): ValidateR
 
   for (const [mid, m] of milestoneMap.entries()) {
     for (const sid of m.specs) {
-      if (!specMap.has(sid)) {
+      const spec = specMap.get(sid);
+      if (!spec) {
         issues.push({ file: m.file, path: "$.specs", message: `milestone '${mid}' references missing spec '${sid}'` });
+      } else if (m.status === "done" && spec.delivery !== "verified") {
+        issues.push({
+          file: m.file,
+          path: "$.status",
+          message: `done milestone '${mid}' references unverified spec '${sid}' (delivery='${spec.delivery}')`,
+        });
       }
     }
   }

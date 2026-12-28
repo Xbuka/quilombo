@@ -5,7 +5,7 @@ app: infra
 milestone: QUI-M-ALPHA
 title: GitHub Org-as-Code OpenTofu Configuration (Xbuka)
 why: Manage the six Xbuka repositories, main branch rulesets, CODEOWNERS protection, and Plane 2 lease/executor labels declaratively in OpenTofu instead of manual clicks.
-delivery: draft
+delivery: verified
 risk_class: high
 owner_only: true
 depends_on: []

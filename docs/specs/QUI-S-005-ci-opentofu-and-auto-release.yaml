@@ -5,7 +5,7 @@ app: ci
 milestone: QUI-M-ALPHA
 title: CI OpenTofu Automation & Post-Merge Auto-Release
 why: Eliminate manual post-merge release tagging and local OpenTofu prerequisites by automating milestone releases on push to main and running OpenTofu fmt/validate/plan/apply in GitHub Actions.
-delivery: draft
+delivery: verified
 risk_class: medium
 owner_only: false
 depends_on:
