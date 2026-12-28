@@ -34,10 +34,9 @@ jobs:
       - name: Setup mise
         uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          install_args: opentofu
+          install_args: opentofu@1.10.10
       - name: Format and validate OpenTofu
         run: |
-          mise install opentofu@1.10.10
           mise x opentofu@1.10.10 -- tofu fmt -check -recursive infra/github
           mise x opentofu@1.10.10 -- tofu -chdir=infra/github init -backend=false
           mise x opentofu@1.10.10 -- tofu -chdir=infra/github validate
@@ -81,7 +80,7 @@ jobs:
       - name: Setup mise
         uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          install_args: opentofu
+          install_args: opentofu@1.10.10
       - name: Mint ephemeral GitHub App token
         id: app-token
         if: vars.TOFU_APP_CLIENT_ID != '' || vars.TOFU_APP_ID != ''
@@ -105,6 +104,5 @@ jobs:
             echo "NOTICE: OCI remote state secrets (TOFU_STATE_ACCESS_KEY_ID, TOFU_STATE_SECRET_ACCESS_KEY, TOFU_STATE_S3_ENDPOINT) not configured; skipping live tofu apply."
             exit 0
           fi
-          mise install opentofu@1.10.10
           mise x opentofu@1.10.10 -- tofu -chdir=infra/github init
           mise x opentofu@1.10.10 -- tofu -chdir=infra/github apply -auto-approve -no-color

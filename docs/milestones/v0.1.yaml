@@ -1,0 +1,42 @@
+schema_version: milestone/1
+id: QUI-M-V0.1
+version: v0.1
+kind: capacity
+repo: quilombo
+scope: repo
+parent_milestone: LAG-M-V0.1
+title: Internal Workflow Pinning, OpenTofu Cache & Lago Auto-Release
+objective: Pin all internal Xbuka/quilombo workflow references to immutable release v0.0.2-beta, pin opentofu@1.10.10 in tofu.yml to eliminate the last mise-action cache warning, and wire automated immutable milestone releases in Xbuka/lago.
+depends_on:
+  - QUI-M-BETA
+in_scope:
+  - Pin internal Xbuka/quilombo refs in pr-artifacts.yml, copilot-review-artifact.yml, and reusable-release.yml to c42e4207133b1e46c67dd1b2b32f295799de793c (v0.0.2-beta)
+  - Pin install_args to opentofu@1.10.10 in tofu.yml across validate-and-plan and apply jobs
+  - Companion Xbuka/lago auto-release.yml pinned to Xbuka/quilombo v0.0.2-beta
+out_of_scope:
+  - Publishing v0.1.0 releases before LAG-M-V0.1 exit criteria are met
+  - Modifying OpenTofu-managed GitHub org resources or remote state
+exit_criteria:
+  - id: EC-1
+    statement: Zero unpinned ref main references to Xbuka/quilombo remain in quilombo workflows
+    metric: unpinned_quilombo_refs
+    threshold: "== 0"
+    proof: grep scan over .github/workflows returns zero matches
+  - id: EC-2
+    statement: tofu.yml and companion lago auto-release.yml pass actionlint and live CI with zero warnings
+    metric: ci_warning_count
+    threshold: "== 0"
+    proof: mise run check, gitleaks detect, and live GitHub Actions logs
+nfr_tradeoffs:
+  improves:
+    - Immutable supply-chain pinning for internal reusable scripts and deterministic OpenTofu caching
+  degrades:
+    - Workflow bumps require explicit SHA update PRs after each milestone release
+  mitigation: Update pinned SHAs atomically per milestone close alongside release verification.
+specs:
+  - QUI-S-007
+status: active
+related:
+  - docs/intent.md
+  - docs/vision/VISION.md
+updated: "2026-12-28"

@@ -1,0 +1,67 @@
+schema_version: spec/1
+id: QUI-S-007
+repo: quilombo
+app: infra
+milestone: QUI-M-V0.1
+title: Pin Internal Xbuka/quilombo Refs, OpenTofu Cache & Lago Auto-Release
+why: Close the remaining post-beta supply-chain gap by pinning all internal Xbuka/quilombo workflow checkouts to immutable release v0.0.2-beta, eliminating the mise-action cache warning on opentofu, and enabling automated immutable milestone releases in Xbuka/lago.
+delivery: verified
+risk_class: low
+owner_only: false
+depends_on:
+  - QUI-S-005
+  - QUI-S-006
+in_scope:
+  - Pin Xbuka/quilombo ref to c42e4207133b1e46c67dd1b2b32f295799de793c (v0.0.2-beta) in pr-artifacts.yml, copilot-review-artifact.yml, and reusable-release.yml
+  - Pin install_args to opentofu@1.10.10 and remove redundant mise install in tofu.yml
+  - Companion auto-release.yml workflow in Xbuka/lago calling pinned Xbuka/quilombo v0.0.2-beta
+out_of_scope:
+  - Changes to scripts/milestone_release.ts or infra/github/*.tf
+  - Changing status of QUI-M-V0.1 to done before Wave 4 owner gate
+anchors:
+  - path: .github/workflows/pr-artifacts.yml
+    symbol: status
+    kind: section
+  - path: .github/workflows/copilot-review-artifact.yml
+    symbol: capture
+    kind: section
+  - path: .github/workflows/reusable-release.yml
+    symbol: release
+    kind: section
+  - path: .github/workflows/tofu.yml
+    symbol: validate-and-plan
+    kind: section
+  - path: .github/workflows/tofu.yml
+    symbol: apply
+    kind: section
+  - repo: lago
+    path: .github/workflows/auto-release.yml
+    symbol: release
+    kind: section
+verify_layers:
+  - unit
+  - ci
+  - schema
+  - security
+acs:
+  - id: AC-1
+    layer: ci
+    statement: Zero unpinned ref main references to Xbuka/quilombo remain inside quilombo/.github/workflows
+    oracle: grep reports zero matches
+    recipe: 'grep -rn "ref: main" .github/workflows/'
+    threshold: "0 matches"
+  - id: AC-2
+    layer: ci
+    statement: tofu.yml pins opentofu@1.10.10 in both jobs and emits zero warnings in actionlint and live CI
+    oracle: actionlint and mise run check exit 0 and live tofu-validate-plan has zero warnings
+    recipe: mise run check
+    threshold: "0 warnings"
+  - id: AC-3
+    layer: security
+    statement: Companion lago auto-release.yml pins Xbuka/quilombo to v0.0.2-beta and gitleaks reports zero leaks
+    oracle: actionlint passes on lago workflows and gitleaks exits 0
+    recipe: gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+    threshold: "0 leaks"
+tasks:
+  - QUI-T-007-01
+updated: "2026-12-28"
