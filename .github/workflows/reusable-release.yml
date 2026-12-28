@@ -31,7 +31,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Xbuka/quilombo
-          ref: c42e4207133b1e46c67dd1b2b32f295799de793c # v0.0.2-beta
+          ref: 16f95683b13e28b4aa3c1f8489318916859318a9 # v0.1.0
           path: quilombo
           persist-credentials: false
           sparse-checkout: |

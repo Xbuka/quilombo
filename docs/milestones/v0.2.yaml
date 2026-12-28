@@ -1,0 +1,41 @@
+schema_version: milestone/1
+id: QUI-M-V0.2
+version: v0.2
+kind: improvement
+repo: quilombo
+scope: repo
+parent_milestone: LAG-M-V0.2
+title: Pin v0.1.0 Refs, Secrets Port/Adapter & Evidence GitOps
+objective: Pin internal Xbuka/quilombo workflow references to v0.1.0, implement secrets run Port/Adapter (EC-2), and add reusable CI run_record/1 emission plus scheduled Evidence & Calibration GitOps workflows per ADR-007.
+depends_on:
+  - QUI-M-V0.1
+in_scope:
+  - Pin internal Xbuka/quilombo refs in pr-artifacts.yml, copilot-review-artifact.yml, and reusable-release.yml to v0.1.0
+  - Implement secrets run Port/Adapter (keychain, doppler, local_vault, github_env) validated against secrets_config/1
+  - Emit sanitized run_record/1 receipts in reusable CI and add scheduled reusable-evidence-gitops.yml invoking tempo CLIs (zero raw Bronze in Git)
+out_of_scope:
+  - Autonomous OTP Agent Control Plane loop (starts in v0.3)
+  - Creating an 8th repository for GitOps (lives in quilombo per ADR-007)
+exit_criteria:
+  - id: EC-1
+    statement: Internal Xbuka/quilombo workflow refs are pinned to immutable release v0.1.0 and scheduled GitOps dry-run passes with zero raw Bronze in Git
+    metric: unpinned_or_leaked_gitops_refs
+    threshold: "== 0"
+    proof: actionlint, gitleaks, and live CI logs
+  - id: EC-2
+    statement: secrets run Port/Adapter swaps cleanly between local_vault/keychain and doppler with redact_stdout enforced
+    metric: secrets_adapter_swap_pass
+    threshold: "100%"
+    proof: bun test offline contract suite
+nfr_tradeoffs:
+  improves:
+    - Continuous evidence freshness and portable secret injection with zero repo sprawl
+  degrades:
+    - Adds scheduled workflow maintenance and cross-repo SHA pinning per release
+  mitigation: Validate all GitOps PRs with validate_adlc.ts and gitleaks; keep raw local Bronze strictly off-Git.
+specs: []
+status: active
+related:
+  - docs/intent.md
+  - docs/vision/VISION.md
+updated: "2026-12-28"
