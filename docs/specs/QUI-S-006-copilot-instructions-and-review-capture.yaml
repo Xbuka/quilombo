@@ -1,0 +1,58 @@
+schema_version: spec/1
+id: QUI-S-006
+repo: quilombo
+app: infra
+milestone: QUI-M-BETA
+title: Repo-Tailored Copilot Instructions and Optional Copilot Review Artifact Capture
+why: Align Copilot Code Review with lago/REVIEW.md across Boiuna repos and capture advisory copilot-pull-request-reviewer[bot] findings directly inside the existing Review PR Artifact per LAG-ADR-002.
+delivery: verified
+risk_class: low
+owner_only: false
+depends_on:
+  - QUI-S-004
+in_scope:
+  - Repo-tailored .github/copilot-instructions.md in quilombo
+  - scripts/copilot_review_artifact.ts with idempotent foldCopilotReview and captureCopilotReview
+  - Unit tests in scripts/copilot_review_artifact.test.ts
+  - Optional .github/workflows/copilot-review-artifact.yml with pinned action SHAs
+out_of_scope:
+  - Org-level Copilot Business license or ruleset enforcement (LAG-ADR-002)
+  - Running tofu apply for issue 3 (exec:owner)
+anchors:
+  - path: scripts/copilot_review_artifact.ts
+    symbol: foldCopilotReview
+    kind: function
+  - path: scripts/copilot_review_artifact.ts
+    symbol: captureCopilotReview
+    kind: function
+  - path: .github/workflows/copilot-review-artifact.yml
+    symbol: capture
+    kind: section
+verify_layers:
+  - unit
+  - contract
+  - security
+  - ci
+  - schema
+acs:
+  - id: AC-1
+    layer: unit
+    statement: foldCopilotReview appends and idempotently replaces the External Review section while sanitizing home paths
+    oracle: bun test passes all copilot_review_artifact tests
+    recipe: bun test scripts/copilot_review_artifact.test.ts
+    threshold: "100% pass"
+  - id: AC-2
+    layer: contract
+    statement: captureCopilotReview ignores non-Copilot reviewers and publishes through pr_artifacts.ts safety checks
+    oracle: mock API test verifies PUT to /artifacts/Review and skip on non-bot reviewer
+    recipe: bun test scripts/copilot_review_artifact.test.ts
+    threshold: "100% pass"
+  - id: AC-3
+    layer: ci
+    statement: All workflows pass actionlint and gitleaks reports zero leaks
+    oracle: exit code 0 from actionlint and gitleaks
+    recipe: mise x actionlint@1.7.7 -- actionlint .github/workflows/*.yml
+    threshold: "0 issues"
+tasks:
+  - QUI-T-006-01
+updated: "2026-12-28"

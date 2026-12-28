@@ -1,0 +1,43 @@
+schema_version: milestone/1
+id: QUI-M-BETA
+version: beta
+kind: capacity
+repo: quilombo
+scope: repo
+parent_milestone: LAG-M-BETA
+title: Copilot Review Capture, Instructions & Org Ruleset Readiness
+objective: Add repo-tailored .github/copilot-instructions.md and an optional pull_request_review workflow that idempotently folds Copilot Code Review output into the Review PR Artifact while keeping Xbuka/quilombo#3 tracked for owner OpenTofu apply.
+depends_on:
+  - QUI-M-ALPHA
+in_scope:
+  - Repo-tailored .github/copilot-instructions.md aligned with lago REVIEW.md
+  - Idempotent copilot_review_artifact.ts script with unit tests
+  - Optional copilot-review-artifact.yml workflow folding Copilot findings into Review
+  - Owner-managed TOFU_GITHUB_TOKEN & OpenTofu import/apply (tracked separately in issue 3)
+out_of_scope:
+  - Running tofu apply without owner TOFU_GITHUB_TOKEN secret
+  - Adding a sixth PR Artifact tab (forbidden by LAG-ADR-002)
+exit_criteria:
+  - id: EC-1
+    statement: Copilot review findings fold idempotently into the Review PR Artifact under External Review heading
+    metric: copilot_review_unit_test_pass
+    threshold: "100%"
+    proof: bun test scripts/copilot_review_artifact.test.ts
+  - id: EC-2
+    statement: All workflows pass actionlint and zero leaks are reported by gitleaks
+    metric: workflow_lint_and_secret_pass
+    threshold: "100%"
+    proof: actionlint and gitleaks detect exit 0
+nfr_tradeoffs:
+  improves:
+    - Unified Review PR Artifact capturing advisory Copilot findings with zero extra artifact tab
+  degrades:
+    - Automated review capture requires personal Copilot Pro quota or manual PR review request
+  mitigation: Workflow triggers only on copilot-pull-request-reviewer[bot] or explicit workflow_dispatch.
+specs:
+  - QUI-S-006
+status: active
+related:
+  - docs/intent.md
+  - docs/vision/VISION.md
+updated: "2026-12-28"
