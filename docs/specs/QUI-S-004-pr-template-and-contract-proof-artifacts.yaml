@@ -5,7 +5,7 @@ app: ci
 milestone: QUI-M-ALPHA
 title: Purpose-Tailored PR Templates & Option A PR Artifacts (Contract, Proof, Review, Decisions)
 why: Keep PR descriptions concise and tailored to each repo's risk profile while moving the complete auditable Contract (Intent + Spec + Task + ACs) and mandatory SHA-pinned Proof into GitHub PR Artifacts.
-delivery: draft
+delivery: verified
 risk_class: medium
 owner_only: false
 depends_on:

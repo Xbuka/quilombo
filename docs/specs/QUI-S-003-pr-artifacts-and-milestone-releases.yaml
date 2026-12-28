@@ -5,7 +5,7 @@ app: ci
 milestone: QUI-M-ALPHA
 title: PR Artifacts Publisher, Status Check & Milestone Release Engine
 why: Enforce PR-only entry to main with SHA-pinned PR Artifacts and deterministic per-milestone GitHub Releases carrying artifact bundles, SHA256SUMS, and release notes across all Boiuna repositories.
-delivery: draft
+delivery: verified
 risk_class: medium
 owner_only: false
 depends_on:
