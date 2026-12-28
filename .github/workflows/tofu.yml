@@ -37,10 +37,10 @@ jobs:
           install_args: opentofu
       - name: Format and validate OpenTofu
         run: |
-          mise install opentofu@1.9.0
-          mise x opentofu@1.9.0 -- tofu fmt -check -recursive infra/github
-          mise x opentofu@1.9.0 -- tofu -chdir=infra/github init -backend=false
-          mise x opentofu@1.9.0 -- tofu -chdir=infra/github validate
+          mise install opentofu@1.10.10
+          mise x opentofu@1.10.10 -- tofu fmt -check -recursive infra/github
+          mise x opentofu@1.10.10 -- tofu -chdir=infra/github init -backend=false
+          mise x opentofu@1.10.10 -- tofu -chdir=infra/github validate
       - name: Mint ephemeral GitHub App token
         id: app-token
         if: vars.TOFU_APP_ID != ''
@@ -49,16 +49,23 @@ jobs:
           app-id: ${{ vars.TOFU_APP_ID }}
           private-key: ${{ secrets.TOFU_APP_PRIVATE_KEY }}
           owner: Xbuka
-      - name: Plan against GitHub org (when App credentials or TOFU_GITHUB_TOKEN are configured)
+      - name: Plan against GitHub org (when App credentials and state backend are configured)
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.TOFU_STATE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.TOFU_STATE_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL_S3: ${{ secrets.TOFU_STATE_S3_ENDPOINT }}
         run: |
           if [ -z "$GITHUB_TOKEN" ]; then
             echo "NOTICE: neither TOFU_APP_ID/TOFU_APP_PRIVATE_KEY nor TOFU_GITHUB_TOKEN configured; skipping live tofu plan."
             exit 0
           fi
-          mise x opentofu@1.9.0 -- tofu -chdir=infra/github init
-          mise x opentofu@1.9.0 -- tofu -chdir=infra/github plan -no-color
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$AWS_ENDPOINT_URL_S3" ]; then
+            echo "NOTICE: OCI remote state secrets (TOFU_STATE_ACCESS_KEY_ID, TOFU_STATE_SECRET_ACCESS_KEY, TOFU_STATE_S3_ENDPOINT) not configured; skipping live tofu plan."
+            exit 0
+          fi
+          mise x opentofu@1.10.10 -- tofu -chdir=infra/github init
+          mise x opentofu@1.10.10 -- tofu -chdir=infra/github plan -no-color
 
   apply:
     name: tofu-apply
@@ -83,14 +90,21 @@ jobs:
           app-id: ${{ vars.TOFU_APP_ID }}
           private-key: ${{ secrets.TOFU_APP_PRIVATE_KEY }}
           owner: Xbuka
-      - name: Apply OpenTofu (when App credentials or TOFU_GITHUB_TOKEN are configured)
+      - name: Apply OpenTofu (when App credentials and state backend are configured)
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.TOFU_STATE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.TOFU_STATE_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL_S3: ${{ secrets.TOFU_STATE_S3_ENDPOINT }}
         run: |
           if [ -z "$GITHUB_TOKEN" ]; then
             echo "NOTICE: neither TOFU_APP_ID/TOFU_APP_PRIVATE_KEY nor TOFU_GITHUB_TOKEN configured; skipping live tofu apply."
             exit 0
           fi
-          mise install opentofu@1.9.0
-          mise x opentofu@1.9.0 -- tofu -chdir=infra/github init
-          mise x opentofu@1.9.0 -- tofu -chdir=infra/github apply -auto-approve -no-color
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$AWS_ENDPOINT_URL_S3" ]; then
+            echo "NOTICE: OCI remote state secrets (TOFU_STATE_ACCESS_KEY_ID, TOFU_STATE_SECRET_ACCESS_KEY, TOFU_STATE_S3_ENDPOINT) not configured; skipping live tofu apply."
+            exit 0
+          fi
+          mise install opentofu@1.10.10
+          mise x opentofu@1.10.10 -- tofu -chdir=infra/github init
+          mise x opentofu@1.10.10 -- tofu -chdir=infra/github apply -auto-approve -no-color
