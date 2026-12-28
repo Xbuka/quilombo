@@ -33,7 +33,9 @@ nfr_tradeoffs:
   degrades:
     - Adds scheduled workflow maintenance and cross-repo SHA pinning per release
   mitigation: Validate all GitOps PRs with validate_adlc.ts and gitleaks; keep raw local Bronze strictly off-Git.
-specs: []
+specs:
+  - QUI-S-008
+  - QUI-S-009
 status: active
 related:
   - docs/intent.md

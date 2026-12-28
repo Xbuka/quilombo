@@ -1,0 +1,28 @@
+schema_version: task/1
+id: QUI-T-009-02
+spec: QUI-S-009
+milestone: QUI-M-V0.2
+repo: quilombo
+title: Add scheduled reusable-evidence-gitops workflow with dry-run default
+objective: Add reusable-evidence-gitops that checks out tempo at the pinned v0.1.0 ref, runs the tempo CLIs over sanitized receipts, applies the Bronze guard and opens a GitOps pull request only when dry-run is false, then prove it with a live workflow_dispatch dry-run.
+executor_hint: claude
+acs:
+  - AC-3
+  - AC-4
+  - AC-5
+anchors:
+  - path: .github/workflows/reusable-evidence-gitops.yml
+    symbol: evidence
+    kind: file_new
+touch:
+  - .github/workflows/reusable-evidence-gitops.yml
+  - .github/workflows/evidence-gitops.yml
+  - docs/tasks/QUI-T-009-02.yaml
+tests_frozen: []
+verify_commands:
+  - mise run lint-workflows
+  - mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+  - bun scripts/validate_adlc.ts --brain ../lago . ../chapeleira ../escarlate ../tempo ../capoeira ../paje
+done_when: The workflow passes actionlint, pins every external ref, the live dry-run finishes with zero annotations and opens no pull request, and gitleaks reports zero leaks.
+max_diff_lines: 500
+updated: "2026-12-28"

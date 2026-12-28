@@ -1,0 +1,46 @@
+schema_version: task/1
+id: QUI-T-008-02
+spec: QUI-S-008
+milestone: QUI-M-V0.2
+repo: quilombo
+title: Add four secrets adapters, registry and secrets_run CLI
+objective: Add the keychain, doppler, local_vault (age-encrypted) and github_env adapters behind injected executors, the provider registry, the secrets_run CLI and the age pin in mise.toml, proven by a shared adapter contract suite that swaps providers by config only.
+executor_hint: claude
+acs:
+  - AC-2
+  - AC-4
+  - AC-5
+anchors:
+  - path: scripts/secrets/registry.ts
+    symbol: createAdapter
+    kind: function
+  - path: scripts/secrets/adapters/keychain.ts
+    symbol: KeychainAdapter
+    kind: class
+  - path: scripts/secrets/adapters/doppler.ts
+    symbol: DopplerAdapter
+    kind: class
+  - path: scripts/secrets/adapters/local_vault.ts
+    symbol: LocalVaultAdapter
+    kind: class
+  - path: scripts/secrets/adapters/github_env.ts
+    symbol: GithubEnvAdapter
+    kind: class
+  - path: scripts/secrets_run.ts
+    symbol: secrets_run_cli
+    kind: file_new
+touch:
+  - scripts/secrets/registry.ts
+  - scripts/secrets/adapters
+  - scripts/secrets_run.ts
+  - mise.toml
+  - docs/tasks/QUI-T-008-02.yaml
+tests_frozen: []
+verify_commands:
+  - bun test
+  - mise run check
+  - mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+  - bun scripts/validate_adlc.ts --brain ../lago . ../chapeleira ../escarlate ../tempo ../capoeira ../paje
+done_when: Four of four adapters pass the shared contract suite, local_vault rejects plaintext and loose permissions, and gitleaks reports zero leaks.
+max_diff_lines: 750
+updated: "2026-12-28"

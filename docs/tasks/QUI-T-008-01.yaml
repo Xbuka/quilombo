@@ -1,0 +1,45 @@
+schema_version: task/1
+id: QUI-T-008-01
+spec: QUI-S-008
+milestone: QUI-M-V0.2
+repo: quilombo
+title: Implement secrets run Port, adapters and CLI
+objective: Add the SecretsPort slice under scripts/secrets with config validation against secrets_config/1, the keychain, doppler, local_vault and github_env adapters behind injected executors, output redaction and the secrets_run CLI, covered by an offline contract suite.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+  - AC-3
+  - AC-4
+  - AC-5
+anchors:
+  - path: scripts/secrets/port.ts
+    symbol: SecretsPort
+    kind: interface
+  - path: scripts/secrets/config.ts
+    symbol: loadSecretsConfig
+    kind: function
+  - path: scripts/secrets/run.ts
+    symbol: runWithSecrets
+    kind: function
+  - path: scripts/secrets/redact.ts
+    symbol: redactOutput
+    kind: function
+  - path: scripts/secrets_run.ts
+    symbol: secrets_run_cli
+    kind: file_new
+touch:
+  - scripts/secrets
+  - scripts/secrets_run.ts
+  - mise.toml
+  - docs/specs/QUI-S-008-secrets-run-port-adapter.yaml
+  - docs/tasks/QUI-T-008-01.yaml
+tests_frozen: []
+verify_commands:
+  - bun test
+  - mise run check
+  - mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+  - bun scripts/validate_adlc.ts --brain ../lago . ../chapeleira ../escarlate ../tempo ../capoeira ../paje
+done_when: All five ACs pass offline, the adapter swap suite is green for four adapters, a sentinel secret never reaches any output, and gitleaks reports zero leaks.
+max_diff_lines: 700
+updated: "2026-12-28"
