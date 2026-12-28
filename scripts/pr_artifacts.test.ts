@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Api, Refused, contentRules, publish, request } from "./pr_artifacts";
+import { type Api, Refused, contentRules, deleteArtifact, publish, request } from "./pr_artifacts";
 
 const tempDirs: string[] = [];
 const SHA_HEAD = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -22,7 +22,7 @@ afterEach(() => {
   }
 });
 
-describe("pr_artifacts fail-closed rules", () => {
+describe("pr_artifacts Option A fail-closed rules", () => {
   test("refuses script tags, external src/href, home paths, and leaks before any API call", async () => {
     const cases: Array<[string, string, () => string[]]> = [
       ["script.md", "ok\n<script>alert(1)</script>", () => []],
@@ -43,7 +43,7 @@ describe("pr_artifacts fail-closed rules", () => {
           repo: "Xbuka/quilombo",
           pr: 1,
           sha: SHA_HEAD,
-          name: "Verification",
+          name: "Proof",
           file,
           scanLeaks,
         }),
@@ -52,8 +52,25 @@ describe("pr_artifacts fail-closed rules", () => {
     }
   });
 
+  test("requires full 40-char SHA for Proof, Review, Decisions, and Bench A-B", async () => {
+    const file = makeFixture("proof.md", "# Proof\nAll green.\n");
+    const api: Api = async () => ({ status: 200, headers: {}, json: {} });
+    for (const name of ["Proof", "Review", "Decisions", "Bench A-B"]) {
+      await expect(
+        publish(api, async () => {}, {
+          repo: "Xbuka/quilombo",
+          pr: 1,
+          sha: null,
+          name,
+          file,
+          scanLeaks: () => [],
+        }),
+      ).rejects.toBeInstanceOf(Refused);
+    }
+  });
+
   test("rejects unknown SHA with no PUT call and marks historical SHA", async () => {
-    const file = makeFixture("verify.md", "# Verification\nAll green.\n");
+    const file = makeFixture("proof.md", "# Proof\nAll green.\n");
     const calls: Array<{ method: string; path: string; body?: unknown }> = [];
     const api: Api = async (method, path, body) => {
       calls.push({ method, path, body });
@@ -67,7 +84,7 @@ describe("pr_artifacts fail-closed rules", () => {
         repo: "Xbuka/quilombo",
         pr: 7,
         sha: "cccccccccccccccccccccccccccccccccccccccc",
-        name: "Verification",
+        name: "Proof",
         file,
         scanLeaks: () => [],
       }),
@@ -78,7 +95,7 @@ describe("pr_artifacts fail-closed rules", () => {
       repo: "Xbuka/quilombo",
       pr: 7,
       sha: SHA_OLD,
-      name: "Verification",
+      name: "Proof",
       file,
       scanLeaks: () => [],
     });
@@ -87,11 +104,25 @@ describe("pr_artifacts fail-closed rules", () => {
     expect(String((put.body as { body: string }).body)).toStartWith(`History: reviewed ${SHA_OLD}, head is ${SHA_HEAD}`);
   });
 
-  test("formats Intent without commit_oid and Bench A-B as embedded_html", () => {
-    const intent = request("Intent", "intent.md", "hi", SHA_HEAD);
-    expect(intent).toEqual({ body: "hi", type: "generic" });
-    const bench = request("Bench A-B", "bench.html", "<div>ok</div>", SHA_HEAD);
-    expect(bench).toEqual({ body: "<div>ok</div>", type: "embedded_html", commit_oid: SHA_HEAD });
+  test("formats Contract without commit_oid, Proof with commit_oid, and Bench A-B as embedded_html", () => {
+    expect(request("Contract", "contract.md", "hi", SHA_HEAD)).toEqual({ body: "hi", type: "generic" });
+    expect(request("Proof", "proof.md", "hi", SHA_HEAD)).toEqual({ body: "hi", type: "generic", commit_oid: SHA_HEAD });
+    expect(request("Bench A-B", "bench.html", "<div>ok</div>", SHA_HEAD)).toEqual({
+      body: "<div>ok</div>",
+      type: "embedded_html",
+      commit_oid: SHA_HEAD,
+    });
+  });
+
+  test("deleteArtifact calls encoded DELETE endpoint and rejects invalid inputs", async () => {
+    const calls: Array<{ method: string; path: string }> = [];
+    const api: Api = async (method, path) => {
+      calls.push({ method, path });
+      return { status: 204, headers: {}, json: null };
+    };
+    await deleteArtifact(api, async () => {}, "Xbuka/quilombo", 3, "Fixes and decisions");
+    expect(calls).toEqual([{ method: "DELETE", path: "repos/Xbuka/quilombo/pulls/3/artifacts/Fixes%20and%20decisions" }]);
+    await expect(deleteArtifact(api, async () => {}, "badrepo", 3, "123")).rejects.toBeInstanceOf(Refused);
   });
 
   test("real gitleaks scan passes clean file and flags synthetic private IP", () => {

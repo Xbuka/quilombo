@@ -59,6 +59,9 @@ specs:
   - QUI-S-001
   - QUI-S-002
   - QUI-S-003
+  - QUI-S-004
+  - QUI-S-005
+  - QUI-S-004
 status: active
 related:
   - docs/intent.md

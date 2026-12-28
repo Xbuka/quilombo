@@ -1,13 +1,13 @@
 /**
- * `pr-artifacts` commit status evaluator for Boiuna repositories.
+ * `pr-artifacts` commit status evaluator for Boiuna repositories (Option A).
  *
  *   bun scripts/pr_artifacts_check.ts --repo <owner/name> --pr <n> [--dry-run] [--fixture <dir>]
  *
- * Evaluates whether a PR carries its required SHA-pinned PR Artifacts:
- *   R1 Intent                         contract changes (`docs/milestones|specs|tasks/*.yaml` or legacy spec paths) or `spec/*` / `feat/*` head branch
- *   R2 Verification                   `spec/*` or `feat/*` head branch, pinned to a commit of the PR
- *   R3 Bench A-B (embedded_html)      label `bench`, pinned to a commit of the PR
- *   R4 Review, Fixes and decisions    every PR once a rubric comment for the head exists, pinned to head SHA
+ * Option A fail-closed rules:
+ *   R1 Contract                   PR-level; required on contract YAML changes or `spec/*` / `feat/*` head branch
+ *   R2 Proof                      MANDATORY upfront, pinned to HEAD SHA on contract changes or `spec/*` / `feat/*`
+ *   R3 Bench A-B (embedded_html)  label `bench` or `perf`, pinned to a commit of the PR
+ *   R4 Review, Decisions          every PR once a rubric review comment for HEAD exists, pinned to HEAD SHA
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -66,26 +66,32 @@ export function evaluate(
   const head = pr.head.sha;
   const managedBranch = isArtifactManagedBranch(pr.head.ref);
   const changesContract = (pr.files ?? []).some((f) => CONTRACT_PATH.test(f.filename));
+  const requiresContractAndProof = managedBranch || changesContract;
   const prShas = new Set(commits.map((c) => c.sha));
   const named = (n: string) => artifacts.filter((a) => a.name === n);
   const pinnedTo = (n: string, ok: (sha: string) => boolean, type?: string) =>
     named(n).some((a) => a.commit_oid !== null && ok(a.commit_oid) && (!type || a.type === type));
   const missing: string[] = [];
 
-  if ((changesContract || managedBranch) && named("Intent").length === 0) missing.push("Intent");
+  if (requiresContractAndProof) {
+    if (named("Contract").length === 0) missing.push("Contract");
+    if (!pinnedTo("Proof", (s) => s === head)) missing.push("Proof");
+  }
+
+  const requiresBench = pr.labels.some((l) => l.name === "bench" || l.name === "perf");
   const reviewed = reviewedHead(head, comments);
   if (reviewed) {
-    if (managedBranch && !pinnedTo("Verification", (s) => prShas.has(s))) missing.push("Verification");
-    const bench = pr.labels.some((l) => l.name === "bench");
-    if (bench && !pinnedTo("Bench A-B", (s) => prShas.has(s), "embedded_html")) missing.push("Bench A-B");
-    for (const n of ["Review", "Fixes and decisions"]) {
+    if (requiresBench && !pinnedTo("Bench A-B", (s) => prShas.has(s), "embedded_html")) {
+      missing.push("Bench A-B");
+    }
+    for (const n of ["Review", "Decisions"]) {
       if (!pinnedTo(n, (s) => s === head)) missing.push(n);
     }
   }
   if (missing.length > 0) {
     return { state: "failure", missing, description: `missing: ${missing.join(", ")}` };
   }
-  if (managedBranch && !reviewed) {
+  if (requiresContractAndProof && !reviewed) {
     return { state: "pending", missing, description: "waiting for review" };
   }
   return { state: "success", missing, description: reviewed ? "all artifacts present" : "nothing applies yet" };

@@ -1,0 +1,63 @@
+schema_version: spec/1
+id: QUI-S-005
+repo: quilombo
+app: ci
+milestone: QUI-M-ALPHA
+title: Purpose-Tailored PR Templates & Option A PR Artifacts (Contract, Proof, Review, Decisions)
+why: Keep PR descriptions concise and tailored to each repo's risk profile while moving the complete auditable Contract (Intent + Spec + Task + ACs) and mandatory SHA-pinned Proof into GitHub PR Artifacts.
+delivery: draft
+risk_class: medium
+owner_only: false
+depends_on:
+  - QUI-S-003
+in_scope:
+  - Codify Option A PR Artifacts (Contract, mandatory Proof, Review, Decisions, optional Bench A-B) and purpose-tailored PR templates in Intent and Vision
+  - Declare org-wide .github baseline repository in OpenTofu variables.tf (private)
+  - Update pr_artifacts.ts with Option A names, mandatory SHA on Proof/Review/Decisions, and delete subcommand
+  - Update pr_artifacts_check.ts to enforce upfront Contract and mandatory HEAD-pinned Proof before review
+  - Add deterministic render_pr_artifacts.ts generating Contract markdown directly from Plane 1 YAML contracts with tests
+  - Add quilombo-tailored .github/PULL_REQUEST_TEMPLATE.md
+out_of_scope:
+  - Running OpenTofu apply to create Xbuka/.github on GitHub (owner-only)
+  - Automatic merging of Pull Requests into main
+anchors:
+  - path: scripts/pr_artifacts.ts
+    symbol: deleteArtifact
+    kind: function
+  - path: scripts/pr_artifacts_check.ts
+    symbol: evaluate
+    kind: function
+  - path: scripts/render_pr_artifacts.ts
+    symbol: renderContractMarkdown
+    kind: file_new
+  - path: .github/PULL_REQUEST_TEMPLATE.md
+    symbol: pr_template
+    kind: file_new
+verify_layers:
+  - unit
+  - contract
+  - schema
+  - ci
+  - security
+acs:
+  - id: AC-1
+    layer: contract
+    statement: pr_artifacts.ts enforces Option A names (Contract, Proof, Review, Decisions, Bench A-B), omits commit_oid on Contract only, requires full 40-char SHA on Proof/Review/Decisions/Bench A-B, and supports delete by id or name
+    oracle: unit tests verify payload shape, fail-closed refusals, and DELETE endpoint call
+    recipe: bun test scripts/pr_artifacts.test.ts
+    threshold: "100% pass"
+  - id: AC-2
+    layer: contract
+    statement: pr_artifacts_check.ts fails closed upfront when Contract or HEAD-pinned Proof is missing, requires Bench A-B on bench or perf labels, and returns pending when Contract and HEAD Proof exist before review
+    oracle: fixture-based unit tests cover upfront Proof enforcement, stale SHA rejection, bench/perf labels, pending, and success
+    recipe: bun test scripts/pr_artifacts_check.test.ts
+    threshold: "100% pass"
+  - id: AC-3
+    layer: schema
+    statement: render_pr_artifacts.ts validates ADLC YAML contracts first, renders Intent, Milestone, Specs, ACs, AST anchors, and Tasks deterministically, and refuses local home paths
+    oracle: unit tests pass positive render and fail-closed home-path / invalid-contract tests
+    recipe: bun test scripts/render_pr_artifacts.test.ts
+    threshold: "100% pass"
+tasks:
+  - QUI-T-005-01
+updated: "2026-12-28"

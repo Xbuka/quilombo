@@ -128,9 +128,20 @@ flowchart LR
   of reading whole files blindly.
 - **No direct raw-doc reads in the target vision:** agents query `indio` (which reads strictly
   from `main` behind a Port/Adapter); CI runs `indio` post-merge on `main` to refresh views.
-- **PR evidence lives in the GitHub PR Artifacts tab** (`Intent`, `Verification`, `Review`,
-  `Fixes and decisions`, plus `Bench A-B` when labeled `bench`), pinned to the exact SHA
-  they describe. Every change enters `main` exclusively via Pull Request.
+- **PR descriptions stay concise (review cover sheet) and tailored per repo purpose:**
+  `Xbuka/.github` (provisioned by OpenTofu) holds the org-wide default baseline
+  `PULL_REQUEST_TEMPLATE.md`; each repo overrides `.github/PULL_REQUEST_TEMPLATE.md` to
+  highlight its own stack, invariants, and extended verification layers (proposed by
+  `bootstrap` when onboarding new or consulting repos).
+- **Detailed audit evidence lives in the GitHub PR Artifacts tab (Option A):**
+  1. `Contract` *(PR-level)*: deterministic render of `Intent` + `Spec` + `Task(s)` + ACs +
+     `verify_layers` directly from Plane 1 YAML contracts.
+  2. `Proof` *(**MANDATORY**, pinned to HEAD SHA)*: full Core + Extended test matrix,
+     `run_record/1` metrics, counterfactual outcome, and bundle checksums.
+  3. `Review` *(pinned to HEAD SHA)*: rubric review, blast radius, anti-slop, security.
+  4. `Decisions` *(pinned to HEAD SHA)*: non-obvious choices, dogfood fixes, and backlog.
+  5. `Bench A-B` *(`embedded_html`, optional)*: required when labeled `bench` or `perf`.
+  Every change enters `main` exclusively via Pull Request.
 - **Per-milestone releases run post-merge on `main`:** each completed milestone produces an
   annotated SemVer tag, a deterministic release artifact bundle (`.tar.gz`), `SHA256SUMS`,
   `RELEASE_NOTES.md`, and a GitHub Release:

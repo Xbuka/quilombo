@@ -89,11 +89,15 @@ Everything that can be deterministic must be deterministic. In the target vision
    receipts, or stale tree hashes exit non-zero.
 4. **No direct pushes to `main` (PR-only + SHA-pinned PR Artifacts):** every change
    arrives via Pull Request through CI and Rulesets, never by direct commit or push to
-   `main`. Every PR carries SHA-pinned **PR Artifacts** (`Intent`, `Verification`,
-   `Review`, `Fixes and decisions`, plus `Bench A-B` when labeled `bench`).
-   Every milestone produces a signed/checksummed **GitHub Release** post-merge on `main`
-   with an annotated SemVer tag, deterministic bundle archive, `SHA256SUMS`, and
-   `RELEASE_NOTES.md`.
+   `main`. The PR description is a concise **purpose-tailored cover sheet** (baseline in
+   `Xbuka/.github`, overridden per repo stack/purpose and suggested by `bootstrap` for
+   consulting repos). Every PR carries **Option A PR Artifacts**: `Contract` (PR-level,
+   rendered deterministically from YAML Intent/Spec/Task/ACs/`verify_layers`), **`Proof`
+   (MANDATORY, pinned to HEAD SHA — detailed audit and verification trail)**, `Review`
+   (HEAD SHA), `Decisions` (HEAD SHA), and optional `Bench A-B` (`embedded_html`, when
+   labeled `bench` or `perf`). Every milestone produces a checksummed **GitHub Release**
+   post-merge on `main` with an annotated SemVer tag, deterministic bundle archive,
+   `SHA256SUMS`, and `RELEASE_NOTES.md`.
 5. **Security rules are fixed (non-configurable):** taint, secrets, supply chain, and
    `unsafe`/eval gates cannot be disabled per project.
 6. **Kill switch:** setting `pause: true` in this frontmatter halts routine automation and

@@ -15,20 +15,35 @@ function makePr(ref: string, labels: string[] = []): Pr {
   return { number: 1, body: "PR body", head: { sha: HEAD, ref }, labels: labels.map((name) => ({ name })) };
 }
 
-describe("pr_artifacts_check evaluation", () => {
-  test("fails when contract YAML changes without Intent", () => {
-    const res = evaluate(
-      { ...makePr("chore/docs"), files: [{ filename: "docs/specs/QUI-S-003.yaml" }] },
+describe("pr_artifacts_check Option A evaluation", () => {
+  test("fails upfront when Contract or mandatory HEAD-pinned Proof is missing before review", () => {
+    const missingBoth = evaluate(
+      { ...makePr("chore/docs"), files: [{ filename: "docs/specs/QUI-S-004.yaml" }] },
       [],
       [],
       COMMITS,
     );
-    expect(res.state).toBe("failure");
-    expect(res.missing).toEqual(["Intent"]);
+    expect(missingBoth.state).toBe("failure");
+    expect(missingBoth.missing).toEqual(["Contract", "Proof"]);
+
+    const staleProof = evaluate(
+      { ...makePr("feat/alpha"), files: [{ filename: "docs/milestones/alpha.yaml" }] },
+      [],
+      [
+        { name: "Contract", type: "generic", commit_oid: null },
+        { name: "Proof", type: "generic", commit_oid: OLD },
+      ],
+      COMMITS,
+    );
+    expect(staleProof.state).toBe("failure");
+    expect(staleProof.missing).toEqual(["Proof"]);
   });
 
-  test("returns pending on feat/alpha with Intent before review comment", () => {
-    const artifacts: Artifact[] = [{ name: "Intent", type: "generic", commit_oid: null }];
+  test("returns pending on feat/alpha with Contract and HEAD-pinned Proof before review", () => {
+    const artifacts: Artifact[] = [
+      { name: "Contract", type: "generic", commit_oid: null },
+      { name: "Proof", type: "generic", commit_oid: HEAD },
+    ];
     const res = evaluate(
       { ...makePr("feat/alpha"), files: [{ filename: "docs/milestones/alpha.yaml" }] },
       [],
@@ -39,22 +54,22 @@ describe("pr_artifacts_check evaluation", () => {
     expect(res.missing).toEqual([]);
   });
 
-  test("requires Verification, Review, Fixes and decisions, and Bench A-B when labeled", () => {
-    const partial: Artifact[] = [
-      { name: "Intent", type: "generic", commit_oid: null },
-      { name: "Verification", type: "generic", commit_oid: OLD },
+  test("requires Review, Decisions on HEAD, and Bench A-B on bench or perf labels", () => {
+    const baseArtifacts: Artifact[] = [
+      { name: "Contract", type: "generic", commit_oid: null },
+      { name: "Proof", type: "generic", commit_oid: HEAD },
     ];
-    const fail = evaluate(makePr("feat/alpha", ["bench"]), REVIEW_COMMENT, partial, COMMITS);
+    const fail = evaluate(makePr("feat/alpha", ["perf"]), REVIEW_COMMENT, baseArtifacts, COMMITS);
     expect(fail.state).toBe("failure");
-    expect(fail.missing).toEqual(["Bench A-B", "Review", "Fixes and decisions"]);
+    expect(fail.missing).toEqual(["Bench A-B", "Review", "Decisions"]);
 
     const full: Artifact[] = [
-      ...partial,
+      ...baseArtifacts,
       { name: "Bench A-B", type: "embedded_html", commit_oid: HEAD },
       { name: "Review", type: "generic", commit_oid: HEAD },
-      { name: "Fixes and decisions", type: "generic", commit_oid: HEAD },
+      { name: "Decisions", type: "generic", commit_oid: HEAD },
     ];
-    const ok = evaluate(makePr("feat/alpha", ["bench"]), REVIEW_COMMENT, full, COMMITS);
+    const ok = evaluate(makePr("feat/alpha", ["perf"]), REVIEW_COMMENT, full, COMMITS);
     expect(ok.state).toBe("success");
     expect(ok.missing).toEqual([]);
   });

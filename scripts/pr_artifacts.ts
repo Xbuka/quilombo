@@ -1,18 +1,26 @@
 /**
- * Publish one SHA-pinned GitHub PR Artifact for any Boiuna repository.
+ * Publish or delete Option A GitHub PR Artifacts for any Boiuna repository.
  *
  *   bun scripts/pr_artifacts.ts publish --repo <owner/name> --pr <n> [--sha <sha>] --name <name> --file <path> [--root <dir>]
+ *   bun scripts/pr_artifacts.ts delete --repo <owner/name> --pr <n> --id <artifact_id_or_name>
  *   bun scripts/pr_artifacts.ts whoami
  *
- * Refuses, before any network request, files containing a `<script>` tag, an external `src`/`href`,
- * a local home path, or a gitleaks finding. Verifies `--sha` belongs to the PR before writing.
- * Retries HTTP 429 and 5xx up to three times honoring server delay headers.
+ * Option A canonical names:
+ *   - `Contract`  (PR-level, no `commit_oid`): deterministic Intent + Spec + Task(s) + ACs + verify_layers
+ *   - `Proof`     (MANDATORY, HEAD SHA-pinned): detailed Core + Extended verification trail & run_record/1
+ *   - `Review`    (SHA-pinned): rubric review, blast radius, anti-slop, security
+ *   - `Decisions` (SHA-pinned): non-obvious choices, dogfood fixes, deferred backlog
+ *   - `Bench A-B` (`embedded_html`, SHA-pinned): optional paired bench / perf / UX report
+ *
+ * `publish` refuses, before any network request, files containing a `<script>` tag, an external
+ * `src`/`href`, a local home path, or a gitleaks finding. Verifies `--sha` belongs to the PR
+ * before writing. Retries HTTP 429 and 5xx up to three times honoring server delay headers.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const NAMES = ["Intent", "Verification", "Review", "Fixes and decisions", "Bench A-B"] as const;
+export const NAMES = ["Contract", "Proof", "Review", "Decisions", "Bench A-B"] as const;
 export const TRIES = 3;
 const REPO_ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 
@@ -70,10 +78,10 @@ export function contentRules(
   return errors;
 }
 
-/** Build the PR artifact payload (`type` always set; `commit_oid` set for all except `Intent`). */
+/** Build the PR artifact payload (`type` always set; `commit_oid` omitted for `Contract` only). */
 export function request(name: string, file: string, body: string, sha: string | null): Record<string, unknown> {
   const type = name === "Bench A-B" || /\.html?$/i.test(extname(file)) ? "embedded_html" : "generic";
-  return name === "Intent" ? { body, type } : { body, type, commit_oid: sha };
+  return name === "Contract" ? { body, type } : { body, type, commit_oid: sha };
 }
 
 function delayMs(res: Response, attempt: number): number {
@@ -121,7 +129,7 @@ export async function publish(api: Api, sleep: Sleep, args: PublishArgs): Promis
   if (!/^[\w.-]+\/[\w.-]+$/.test(args.repo)) {
     throw new Refused(`bad repo: ${args.repo}`);
   }
-  if (args.name !== "Intent" && !/^[0-9a-f]{40}$/.test(args.sha ?? "")) {
+  if (args.name !== "Contract" && !/^[0-9a-f]{40}$/.test(args.sha ?? "")) {
     throw new Refused(`${args.name} needs --sha, a full 40-char commit SHA`);
   }
   let text = readFileSync(args.file, "utf8");
@@ -129,7 +137,7 @@ export async function publish(api: Api, sleep: Sleep, args: PublishArgs): Promis
   if (bad.length > 0) {
     throw new Refused(`refused ${basename(args.file)}: ${bad.join("; ")}`);
   }
-  if (args.name !== "Intent") {
+  if (args.name !== "Contract") {
     const prResp = await call(api, sleep, "GET", `repos/${args.repo}/pulls/${args.pr}`);
     const head = (prResp.json as { head: { sha: string } }).head.sha;
     if (!(await prCommits(api, sleep, args.repo, args.pr)).includes(args.sha as string)) {
@@ -145,6 +153,24 @@ export async function publish(api: Api, sleep: Sleep, args: PublishArgs): Promis
   const path = `repos/${args.repo}/pulls/${args.pr}/artifacts/${encodeURIComponent(args.name)}`;
   const res = await call(api, sleep, "PUT", path, request(args.name, args.file, text, args.sha));
   return (res.json as Record<string, unknown>) ?? {};
+}
+
+/** Delete one PR artifact by numeric ID or exact name. */
+export async function deleteArtifact(
+  api: Api,
+  sleep: Sleep,
+  repo: string,
+  pr: number,
+  identifier: string,
+): Promise<void> {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+    throw new Refused(`bad repo: ${repo}`);
+  }
+  if (!identifier.trim()) {
+    throw new Refused("delete needs --id <artifact_id_or_name>");
+  }
+  const path = `repos/${repo}/pulls/${pr}/artifacts/${encodeURIComponent(identifier)}`;
+  await call(api, sleep, "DELETE", path);
 }
 
 export async function whoami(api: Api, sleep: Sleep): Promise<string> {
@@ -208,7 +234,16 @@ export async function main(argv: string[], api: Api = ghApi, sleep: Sleep = real
       console.log(`BOIUNA_PR_ARTIFACT ${JSON.stringify({ repo, pr: Number(pr), name, id: out.id ?? null, commit_oid: out.commit_oid ?? null })}`);
       return 0;
     }
-    console.error("usage: pr_artifacts.ts publish --repo <owner/name> --pr <n> [--sha <sha>] --name <name> --file <path> [--root <dir>] | whoami");
+    if (argv[0] === "delete") {
+      const [repo, pr, id] = ["--repo", "--pr", "--id"].map((f) => flag(argv, f));
+      if (!repo || !pr || !id || !/^\d+$/.test(pr)) {
+        throw new Refused("delete needs --repo, --pr <n> and --id <artifact_id_or_name>");
+      }
+      await deleteArtifact(api, sleep, repo, Number(pr), id);
+      console.log(`BOIUNA_PR_ARTIFACT_DELETED ${JSON.stringify({ repo, pr: Number(pr), id })}`);
+      return 0;
+    }
+    console.error("usage: pr_artifacts.ts publish --repo <owner/name> --pr <n> [--sha <sha>] --name <name> --file <path> [--root <dir>] | delete --repo <owner/name> --pr <n> --id <id_or_name> | whoami");
     return 2;
   } catch (err) {
     console.error(`pr_artifacts: ${(err as Error).message}`);

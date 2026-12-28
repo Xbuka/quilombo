@@ -49,6 +49,12 @@ variable "repos" {
       visibility      = "private"
       required_checks = ["secret-scan"]
     }
+    ".github" = {
+      description     = "Org-wide GitHub community health defaults and baseline PR template for Boiuna (Xbuka)."
+      topics          = ["boiuna", "github", "adlc", "templates"]
+      visibility      = "private"
+      required_checks = ["secret-scan"]
+    }
   }
 }
 
