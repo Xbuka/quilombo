@@ -64,17 +64,15 @@ jobs:
           fetch-depth: 50
           persist-credentials: false
 
-      - name: Setup mise (tempo toolchain)
+      - name: Setup mise (tempo + quilombo toolchains)
         uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           working_directory: tempo
+          install_args: python@3.13 uv@latest bun@1.5.0 gitleaks@8.28.0
 
-      - name: Install tempo Python environment and quilombo CLI tools
+      - name: Install tempo Python environment
         shell: bash
-        run: |
-          (cd tempo && uv sync --frozen)
-          mise trust -y quilombo/mise.toml
-          mise -C quilombo install bun@1.5.0 gitleaks@8.28.0
+        run: (cd tempo && uv sync --frozen)
 
       - name: Emit sanitized CI run_record/1 seed
         shell: bash
@@ -86,7 +84,7 @@ jobs:
           mkdir -p "$ROOT/work/run_records" "$ROOT/work/empty_corpus" "$ROOT/work/empty_hkit" \
             "$ROOT/work/out/docs/baselines" "$ROOT/work/out/policies"
           NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          mise -C quilombo x bun@1.5.0 -- bun "$ROOT/quilombo/scripts/emit_run_record.ts" \
+          mise x bun@1.5.0 -- bun "$ROOT/quilombo/scripts/emit_run_record.ts" \
             --repo "$REPO_NAME" \
             --sha "$HEAD_SHA" \
             --workflow ci \
@@ -95,7 +93,7 @@ jobs:
             --started-at "$NOW" \
             --finished-at "$NOW" \
             --out "$ROOT/work/run_records/gitops-ci.json"
-          mise -C quilombo x bun@1.5.0 -- bun -e '
+          mise x bun@1.5.0 -- bun -e '
             const fs = require("node:fs");
             const path = require("node:path");
             const dir = process.argv[1];
@@ -141,9 +139,9 @@ jobs:
         shell: bash
         run: |
           ROOT="$PWD"
-          mise -C quilombo x bun@1.5.0 -- bun "$ROOT/quilombo/scripts/evidence_guard.ts" \
+          mise x bun@1.5.0 -- bun "$ROOT/quilombo/scripts/evidence_guard.ts" \
             --dir "$ROOT/work/out"
-          mise -C quilombo x gitleaks@8.28.0 -- gitleaks detect \
+          mise x gitleaks@8.28.0 -- gitleaks detect \
             --no-git \
             --source "$ROOT/work/out" \
             --config "$ROOT/quilombo/.gitleaks.toml" \
@@ -166,7 +164,7 @@ jobs:
             --out-json "$ROOT/work/summary.json"
           )
           if [ "$DRY_RUN" = "true" ]; then ARGS+=(--dry-run); fi
-          mise -C quilombo x bun@1.5.0 -- bun "$ROOT/quilombo/scripts/evidence_gitops_summary.ts" "${ARGS[@]}"
+          mise x bun@1.5.0 -- bun "$ROOT/quilombo/scripts/evidence_gitops_summary.ts" "${ARGS[@]}"
           cat "$ROOT/work/summary.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload sanitized Evidence GitOps summary
@@ -203,7 +201,7 @@ jobs:
           git add docs/baselines policies/rule_scores.json
           git commit -m "chore(gitops): refresh sanitized evidence baselines"
           git push --force-with-lease origin "$BRANCH"
-          LABELS="$(mise -C "$ROOT/quilombo" x bun@1.5.0 -- bun -e 'const s = require(process.argv[1]); console.log(s.labels.join(","));' "$ROOT/work/summary.json")"
+          LABELS="$(mise x bun@1.5.0 -- bun -e 'const s = require(process.argv[1]); console.log(s.labels.join(","));' "$ROOT/work/summary.json")"
           gh pr create --repo "$TARGET_REPO" --base main --head "$BRANCH" \
             --title "chore(gitops): refresh sanitized evidence baselines" \
             --body-file "$ROOT/work/summary.md" \
