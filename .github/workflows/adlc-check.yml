@@ -36,6 +36,8 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: jdx/mise-action@v3
+        with:
+          install_args: gitleaks
+      - name: Run gitleaks CLI (no org license required)
+        run: gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
