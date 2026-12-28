@@ -25,6 +25,7 @@ touch:
   - scripts/emit_run_record.ts
   - scripts/evidence_guard.ts
   - .github/actions/emit-run-record
+  - .github/workflows/adlc-check.yml
   - .github/workflows/reusable-bun.yml
   - .github/workflows/reusable-python.yml
   - .github/workflows/reusable-rust.yml

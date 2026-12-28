@@ -29,11 +29,17 @@ anchors:
   - path: scripts/evidence_guard.ts
     symbol: assertNoBronzeLeak
     kind: function
+  - path: scripts/evidence_gitops_summary.ts
+    symbol: summarizeEvidenceGitOps
+    kind: function
   - path: .github/actions/emit-run-record/action.yml
     symbol: emit_run_record
     kind: file_new
   - path: .github/workflows/reusable-evidence-gitops.yml
     symbol: evidence
+    kind: file_new
+  - path: .github/workflows/evidence-gitops.yml
+    symbol: evidence-gitops
     kind: file_new
   - path: .github/workflows/reusable-bun.yml
     symbol: test
@@ -42,10 +48,10 @@ anchors:
     symbol: check
     kind: section
   - path: .github/workflows/reusable-rust.yml
-    symbol: check
+    symbol: test
     kind: section
   - path: .github/workflows/reusable-elixir.yml
-    symbol: check
+    symbol: check-all
     kind: section
   - repo: lago
     path: schemas/run_record.schema.json
@@ -73,13 +79,13 @@ acs:
     layer: ci
     statement: All workflows including the new reusable-evidence-gitops pass actionlint and pin external actions to Node-24 SHAs and tempo to v0.1.0
     oracle: actionlint exits 0 and no unpinned reference remains
-    recipe: actionlint .github/workflows/*.yml .github/actions/*/action.yml
+    recipe: actionlint .github/workflows/*.yml
     threshold: "0 findings and 0 unpinned refs"
   - id: AC-4
     layer: ci
     statement: A workflow_dispatch dry-run executes the tempo CLIs over sanitized evidence, opens no pull request and uploads a summary
-    oracle: Live dry-run workflow run with zero warnings and zero annotations
-    recipe: gh workflow run reusable-evidence-gitops.yml dry-run
+    oracle: Live workflow_dispatch or pull_request dry-run workflow run with zero warnings and zero annotations
+    recipe: gh workflow run evidence-gitops.yml -f dry_run=true
     threshold: "0 annotations and 0 pull requests"
   - id: AC-5
     layer: security

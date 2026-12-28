@@ -15,6 +15,7 @@ anchors:
     symbol: evidence
     kind: file_new
 touch:
+  - scripts/evidence_gitops_summary.ts
   - .github/workflows/reusable-evidence-gitops.yml
   - .github/workflows/evidence-gitops.yml
   - docs/tasks/QUI-T-009-02.yaml

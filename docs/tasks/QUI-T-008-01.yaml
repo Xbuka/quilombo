@@ -3,12 +3,11 @@ id: QUI-T-008-01
 spec: QUI-S-008
 milestone: QUI-M-V0.2
 repo: quilombo
-title: Implement secrets run Port, adapters and CLI
-objective: Add the SecretsPort slice under scripts/secrets with config validation against secrets_config/1, the keychain, doppler, local_vault and github_env adapters behind injected executors, output redaction and the secrets_run CLI, covered by an offline contract suite.
+title: Add SecretsPort, config validation, redaction and run core
+objective: Add the pure SecretsPort contract with typed errors, the secrets_config/1 schema loader that rejects inline values, the streaming output redactor and runWithSecrets that resolves bindings in memory and aborts before spawning on failure, covered by offline tests.
 executor_hint: claude
 acs:
   - AC-1
-  - AC-2
   - AC-3
   - AC-4
   - AC-5
@@ -19,20 +18,21 @@ anchors:
   - path: scripts/secrets/config.ts
     symbol: loadSecretsConfig
     kind: function
-  - path: scripts/secrets/run.ts
-    symbol: runWithSecrets
-    kind: function
   - path: scripts/secrets/redact.ts
     symbol: redactOutput
     kind: function
-  - path: scripts/secrets_run.ts
-    symbol: secrets_run_cli
-    kind: file_new
+  - path: scripts/secrets/run.ts
+    symbol: runWithSecrets
+    kind: function
+  - path: schemas/secrets_config.schema.json
+    symbol: SecretsConfig
+    kind: schema
 touch:
-  - scripts/secrets
-  - scripts/secrets_run.ts
-  - mise.toml
-  - docs/specs/QUI-S-008-secrets-run-port-adapter.yaml
+  - schemas/secrets_config.schema.json
+  - scripts/secrets/port.ts
+  - scripts/secrets/config.ts
+  - scripts/secrets/redact.ts
+  - scripts/secrets/run.ts
   - docs/tasks/QUI-T-008-01.yaml
 tests_frozen: []
 verify_commands:
