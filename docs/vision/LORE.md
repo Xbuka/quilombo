@@ -28,11 +28,12 @@ and turning raw power into responsibility.
   app's exact technical responsibility.
 - **Technical identifiers:** lowercase, ASCII only (no accents, no spaces — e.g. `indio`).
 
-## Repository Map (6 Repos)
+## Repository Map (7 Repos)
 
 | Repo | Lore Origin | Technical Role |
 | --- | --- | --- |
-| **`quilombo`** | The *Quilombo* — the autonomous, free base that gave life and strength to the revolution | Platform, OpenTofu Org-as-Code, reusable CI/CD, Secrets Port/Adapter, Deploy, canonical Vision & Contracts |
+| **`lago`** | *Lago das Verdades* — where truth cannot be hidden or corrupted | Platform Brain: canonical Intent, Vision, Lore, BDD `glossary.yaml`, ADRs, schemas, `REVIEW.md`, `bands.yaml`, and cross-repo ADLC contracts (`brain.repo: Xbuka/lago`) |
+| **`quilombo`** | The *Quilombo* — the autonomous, free base that gave life and strength to the revolution | Platform Infra: OpenTofu Org-as-Code, reusable CI/CD, Secrets Port/Adapter, Deploy, PR Artifacts & Release tooling |
 | **`escarlate`** | Book 1: *A Arma Escarlate* — learning to act, failing, and growing through structure | Agent Control Plane (ACP) and minimal agent runtime (Elixir/OTP) |
 | **`chapeleira`** | Book 2: *A Comissão Chapeleira* — resisting imposed uniformity and mediocrity (slop) | Deterministic engineering floor, distributed guardrails, AST intel, verify, `indio` (Rust + TS) |
 | **`tempo`** | Book 3: *O Dono do Tempo* — "time is relentless" and "words have power" | Data pipeline (Medallion), verifiers, measured Judge, SLMs/`Laya`/RAG (sole Python repo) |
@@ -74,4 +75,4 @@ and turning raw power into responsibility.
 - **Os Anjos / Comissão Chapeleira / Conselho:** legacy slop, rigid conformity, and status
   quo that the platform guards against.
 - **Favela Santa Marta:** raw, unprocessed source data (Bronze layer).
-- **Korkovado:** historical name referenced during design; platform repo settled as `quilombo`.
+- **Korkovado:** historical name considered during design; Platform Infra settled as `quilombo` and Platform Brain settled as `lago` (*Lago das Verdades*).

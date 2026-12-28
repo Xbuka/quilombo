@@ -153,4 +153,72 @@ describe("render_pr_artifacts", () => {
     const repo = makeRepo(`Leaks ${badPath}`);
     expect(() => renderContractMarkdown({ repoPath: repo, milestone: "alpha" })).toThrow(/home path|ADLC validation failed/);
   });
+
+  test("renders cross-repo AST anchor and injects only matched glossary terms", () => {
+    const repo = makeRepo("Build deterministic ADLC contract view.");
+    const brainRoot = mkdtempSync(join(tmpdir(), "boiuna-brain-"));
+    tempDirs.push(brainRoot);
+    mkdirSync(join(brainRoot, "docs"), { recursive: true });
+    writeFileSync(
+      join(brainRoot, "docs", "glossary.yaml"),
+      [
+        "schema_version: glossary/1",
+        "repo: lago",
+        'updated: "2026-12-28"',
+        "terms:",
+        "  - term: ADLC",
+        "    definition: Agentic Development Lifecycle.",
+        "    owner_repo: lago",
+        "    aliases_forbidden:",
+        "      - ad-hoc loop",
+        "  - term: UnrelatedTokenXYZ",
+        "    definition: Should not be injected when absent.",
+        "    owner_repo: paje",
+      ].join("\n"),
+      "utf8",
+    );
+    writeFileSync(
+      join(repo, "docs", "specs", "QUI-S-001.yaml"),
+      [
+        "schema_version: spec/1",
+        "id: QUI-S-001",
+        "repo: quilombo",
+        "app: ci",
+        "milestone: QUI-M-ALPHA",
+        "title: Sample Spec",
+        "why: Test cross-repo anchor.",
+        "delivery: draft",
+        "risk_class: low",
+        "owner_only: false",
+        "depends_on: []",
+        "in_scope:",
+        "  - Render markdown",
+        "out_of_scope:",
+        "  - Publish directly",
+        "anchors:",
+        "  - repo: chapeleira",
+        "    path: crates/hkit-cli/src/run_record.rs",
+        "    symbol: resolve_repo_name",
+        "    kind: function",
+        "verify_layers:",
+        "  - unit",
+        "acs:",
+        "  - id: AC-1",
+        "    layer: schema",
+        "    statement: Includes cross-repo anchor",
+        "    oracle: text assertions",
+        "    recipe: bun test",
+        '    threshold: "100%"',
+        "tasks:",
+        "  - QUI-T-001-01",
+        'updated: "2026-12-28"',
+      ].join("\n"),
+      "utf8",
+    );
+    const md = renderContractMarkdown({ repoPath: repo, milestone: "alpha", brainPath: brainRoot });
+    expect(md).toContain("`chapeleira::crates/hkit-cli/src/run_record.rs` :: `resolve_repo_name`");
+    expect(md).toContain("## Domain Glossary (Matched Terms)");
+    expect(md).toContain("`ADLC`");
+    expect(md).not.toContain("UnrelatedTokenXYZ");
+  });
 });
