@@ -1,0 +1,31 @@
+# quilombo — Boiuna platform foundation (OpenTofu, reusable CI/CD, canonical ADLC schemas)
+# mise task runner. bun is the JS/TS runtime (zero Python).
+
+[tools]
+bun = "1.5.0"
+actionlint = "1.7.12"
+gitleaks = "8.28.0"
+
+[tasks.test]
+description = "Run ADLC validator unit and negative fail-closed tests"
+run = "bun test"
+
+[tasks.validate-adlc]
+description = "Validate milestone/1, spec/1, and task/1 YAML contracts against canonical schemas"
+run = "bun scripts/validate_adlc.ts ."
+
+[tasks.lint-workflows]
+description = "Validate GitHub Actions workflows with actionlint"
+run = "actionlint .github/workflows/*.yml"
+
+[tasks.secret-scan]
+description = "Scan repository working tree for secrets with gitleaks"
+run = "gitleaks detect --no-git --source ."
+
+[tasks.release-dry-run]
+description = "Build dry-run alpha milestone release bundle and SHA256SUMS without tagging or pushing"
+run = "bun scripts/milestone_release.ts --repo . --milestone alpha --dry-run"
+
+[tasks.check]
+description = "Full quilombo deterministic check suite"
+depends = ["test", "validate-adlc", "lint-workflows", "release-dry-run"]

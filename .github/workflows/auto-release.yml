@@ -1,0 +1,47 @@
+name: auto-release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "docs/milestones/**"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build bundles without tagging or publishing"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: auto-milestone-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Setup bun
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: bun
+      - name: Detect done untagged milestones and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            bun scripts/auto_release.ts --repo . --dry-run
+          else
+            bun scripts/auto_release.ts --repo . --publish
+          fi

@@ -1,0 +1,30 @@
+schema_version: task/1
+id: QUI-T-002-02
+spec: QUI-S-002
+milestone: QUI-M-ALPHA
+repo: quilombo
+title: Author Reusable GitHub Actions Workflows & Atomic Lease Lock
+objective: Create adlc-check, task-lease (atomic concurrency lock for Plane 2), and reusable Rust/Elixir/Python/Bun workflows driven by mise and bun, all passing actionlint.
+executor_hint: frontier
+acs:
+  - AC-2
+anchors:
+  - path: .github/workflows/task-lease.yml
+    symbol: claim_or_release_lease
+    kind: file_new
+  - path: .github/workflows/adlc-check.yml
+    symbol: adlc_check
+    kind: file_new
+touch:
+  - .github/workflows/adlc-check.yml
+  - .github/workflows/task-lease.yml
+  - .github/workflows/reusable-rust.yml
+  - .github/workflows/reusable-elixir.yml
+  - .github/workflows/reusable-python.yml
+  - .github/workflows/reusable-bun.yml
+tests_frozen: []
+verify_commands:
+  - actionlint .github/workflows/*.yml
+done_when: All six workflow files exist and actionlint exits 0 with zero errors.
+max_diff_lines: 400
+updated: "2026-12-28"

@@ -1,0 +1,69 @@
+schema_version: milestone/1
+id: QUI-M-ALPHA
+version: alpha
+kind: capacity
+repo: quilombo
+scope: global
+active_repos:
+  - quilombo
+  - chapeleira
+  - escarlate
+  - tempo
+  - capoeira
+  - paje
+title: Live Artisanal Dogfood, CI/CD & Org-as-Code
+objective: Stand up the minimum live Boiuna platform (GitHub Org-as-Code, reusable CI/CD, Plane 2 lease, artisanal chapeleira dogfood, and quick hygiene across sibling repos) so Boiuna builds itself from day one.
+depends_on: []
+in_scope:
+  - OpenTofu GitHub Org-as-Code configuration for Xbuka (6 repos, rulesets, CODEOWNERS, Plane 2 labels)
+  - Reusable GitHub Actions workflows (mise + bun) and atomic task-lease workflow
+  - Bun/TS ADLC schema validator enforcing milestone/1, spec/1, task/1, AST anchors, and zero line numbers
+  - Artisanal chapeleira dogfood (.harness/config.yaml cleanup plus honest tested run_record/1)
+  - Quick hygiene in escarlate and tempo (untrack .storage, add .gitignore, confirm green suites)
+  - Clean repository skeletons for capoeira and paje
+out_of_scope:
+  - New Elixir ACP runtime features (escarlate starts in v0.3)
+  - Full Medallion ETL, ML training, or Laya classifiers (tempo starts in v0.1)
+  - Migrating llm-homelab/engine or bench code (starts in v0.2)
+  - Datadog or external SaaS observability exports
+exit_criteria:
+  - id: EC-1
+    statement: All 6 repos pass quilombo ADLC schema validation with zero line numbers or live running state
+    metric: adlc_schema_validation_pass_rate
+    threshold: "100%"
+    proof: bun scripts/validate_adlc.ts across all 6 repos plus actionlint on all workflows
+  - id: EC-2
+    statement: Zero tracked .storage files or newly introduced local home paths in Boiuna repos
+    metric: tracked_runtime_files
+    threshold: "== 0"
+    proof: git ls-files .storage empty across escarlate, tempo, and chapeleira plus gitleaks scan
+  - id: EC-3
+    statement: Honest run_record/1 passes Rust tests and produces a real counterfactual dogfood record
+    metric: run_record_tests_and_dogfood
+    threshold: "100% pass"
+    proof: cargo test plus real hkit run-record baseline and counterfactual execution
+  - id: EC-4
+    statement: Base test suites pass in chapeleira, escarlate, and tempo
+    metric: active_repo_suite_pass_rate
+    threshold: "100%"
+    proof: cargo/bun, mix, and ruff/pytest check outputs
+nfr_tradeoffs:
+  improves:
+    - Real day-one dogfood feedback loop across quilombo and chapeleira
+    - Automated GitHub Org-as-Code and reusable CI reproducibility
+    - Clean repo hygiene and honest verification evidence
+  degrades:
+    - OpenTofu apply remains owner-only until owner configures GitHub org token and installs tofu
+  mitigation: Deliver complete validated OpenTofu configs plus runbook; execute all local CI/validator/dogfood tasks immediately.
+specs:
+  - QUI-S-001
+  - QUI-S-002
+  - QUI-S-003
+  - QUI-S-004
+  - QUI-S-005
+status: done
+related:
+  - docs/intent.md
+  - docs/vision/VISION.md
+  - docs/vision/LORE.md
+updated: "2026-12-28"

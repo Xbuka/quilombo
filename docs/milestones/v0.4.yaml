@@ -1,0 +1,51 @@
+schema_version: milestone/1
+id: QUI-M-V0.4
+version: v0.4
+kind: improvement
+repo: quilombo
+scope: global
+active_repos:
+  - tempo
+  - quilombo
+  - chapeleira
+title: Decision Ladder, Intelligence, Bootstrap & Deploy
+objective: Activate data-trained local classifiers/Laya, grounded RAG/OKF memory, guided stack bootstrapping, and the first live deployed service backed by open-standard observability.
+depends_on:
+  - QUI-M-V0.3
+in_scope:
+  - tempo/palavras local classifiers and Laya (model tier, risk, human-in-loop) trained on real Gold outcomes
+  - Doc-grounded RAG/knowledge packs with provenance/version and scoped OKF memory
+  - TokenEconomizer-style tool pruning and optional code-graph expansion if measured savings justify it
+  - Guided bootstrap CLI/skill for new code and infra stacks (OpenTofu, Docker, Kubernetes) with NFR trade-offs
+  - First real service deploy via quilombo reusable CI/CD with smoke test and OTel export (Datadog/Sentry optional)
+out_of_scope:
+  - Mandatory formal verification across all modules
+  - Unbounded L4 autonomy
+exit_criteria:
+  - id: EC-1
+    statement: Local routing/Laya reduces cost per verified change in paired paje benchmark without task success regression
+    metric: cost_per_verified_change_delta
+    threshold: "< 0 with success delta >= -5 pp"
+    proof: paje paired_bench report and run_record/1 comparison
+  - id: EC-2
+    statement: Guided bootstrap onboards a fresh repository or stack cleanly
+    metric: onboarding_time_minutes
+    threshold: "< 15 min"
+    proof: timed cold-start smoke test generating valid .harness config and CI check
+  - id: EC-3
+    statement: One real deployed target passes post-deploy smoke test and emits OTel telemetry to local JSONL and optional Student Pack exporter
+    metric: live_deploy_smoke_and_trace
+    threshold: "100% pass with zero leaked secrets"
+    proof: CI deploy run log, smoke receipt, and redacted trace sample
+nfr_tradeoffs:
+  improves:
+    - End-to-end cost efficiency and consulting portability
+    - Real production/deploy coverage across the full ADLC
+  degrades:
+    - Model/RAG staleness and drift risk
+  mitigation: Version every classifier and knowledge pack, fail closed to higher Decision Ladder tiers on low confidence.
+specs: []
+status: planned
+related:
+  - docs/vision/VISION.md
+updated: "2026-12-28"

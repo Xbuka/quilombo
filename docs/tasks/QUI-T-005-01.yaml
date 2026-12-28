@@ -1,0 +1,36 @@
+schema_version: task/1
+id: QUI-T-005-01
+spec: QUI-S-005
+milestone: QUI-M-ALPHA
+repo: quilombo
+title: Implement auto_release.ts, tofu.yml & auto-release.yml
+objective: Add deterministic auto_release.ts (status done) with unit tests, and actionlint-clean tofu.yml and auto-release.yml workflows.
+executor_hint: local
+acs:
+  - AC-1
+  - AC-2
+  - AC-3
+anchors:
+  - path: scripts/auto_release.ts
+    symbol: findPendingReleases
+    kind: function
+  - path: .github/workflows/tofu.yml
+    symbol: tofu_ci
+    kind: file_new
+  - path: .github/workflows/auto-release.yml
+    symbol: auto_release
+    kind: file_new
+touch:
+  - docs/milestones/alpha.yaml
+  - scripts/auto_release.ts
+  - scripts/auto_release.test.ts
+  - .github/workflows/tofu.yml
+  - .github/workflows/auto-release.yml
+tests_frozen: []
+verify_commands:
+  - bun test scripts/auto_release.test.ts
+  - actionlint .github/workflows/*.yml
+  - gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner
+done_when: auto_release unit tests pass, actionlint reports 0 errors, and gitleaks reports 0 leaks.
+max_diff_lines: 350
+updated: "2026-12-28"

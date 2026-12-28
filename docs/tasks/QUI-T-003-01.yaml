@@ -1,0 +1,39 @@
+schema_version: task/1
+id: QUI-T-003-01
+spec: QUI-S-003
+milestone: QUI-M-ALPHA
+repo: quilombo
+title: Implement PR Artifacts Publisher, Checker & Gitleaks Config
+objective: Port clean Boiuna PR Artifacts publisher and status checker into quilombo with zero legacy repo coupling, add .gitleaks.toml, and create pr-artifacts.yml.
+executor_hint: local
+acs:
+  - AC-1
+  - AC-2
+  - AC-4
+anchors:
+  - path: scripts/pr_artifacts.ts
+    symbol: publish
+    kind: file_new
+  - path: scripts/pr_artifacts_check.ts
+    symbol: evaluate
+    kind: file_new
+  - path: .github/workflows/pr-artifacts.yml
+    symbol: pr_artifacts
+    kind: file_new
+touch:
+  - docs/intent.md
+  - docs/vision/VISION.md
+  - infra/github/variables.tf
+  - .gitleaks.toml
+  - scripts/pr_artifacts.ts
+  - scripts/pr_artifacts.test.ts
+  - scripts/pr_artifacts_check.ts
+  - scripts/pr_artifacts_check.test.ts
+  - .github/workflows/pr-artifacts.yml
+tests_frozen: []
+verify_commands:
+  - bun test scripts/pr_artifacts.test.ts scripts/pr_artifacts_check.test.ts
+  - actionlint .github/workflows/pr-artifacts.yml
+done_when: Both PR artifact test suites pass 100%, actionlint reports 0 errors, and gitleaks reports 0 leaks.
+max_diff_lines: 650
+updated: "2026-12-28"

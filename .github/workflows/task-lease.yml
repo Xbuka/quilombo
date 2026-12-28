@@ -1,0 +1,73 @@
+name: Plane 2 Task Lease
+
+on:
+  workflow_dispatch:
+    inputs:
+      task_id:
+        description: ADLC task ID (e.g. CHA-T-001-01)
+        required: true
+        type: string
+      issue_number:
+        description: GitHub Issue number holding the lease
+        required: true
+        type: string
+      action:
+        description: Lease action (claim or release)
+        required: true
+        type: choice
+        options:
+          - claim
+          - release
+      agent:
+        description: Agent identifier claiming the lease
+        required: true
+        type: string
+      branch:
+        description: Working branch name
+        required: false
+        type: string
+        default: ""
+      ttl_hours:
+        description: Lease TTL in hours
+        required: false
+        type: string
+        default: "4"
+
+permissions:
+  issues: write
+
+# Atomic distributed lock per task_id across cloud and local agents.
+concurrency:
+  group: claim-${{ inputs.task_id }}
+  cancel-in-progress: false
+
+jobs:
+  lease:
+    name: lease
+    runs-on: ubuntu-latest
+    steps:
+      - name: Apply atomic lease transition
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TASK_ID: ${{ inputs.task_id }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          ACTION: ${{ inputs.action }}
+          AGENT: ${{ inputs.agent }}
+          BRANCH: ${{ inputs.branch }}
+          TTL_HOURS: ${{ inputs.ttl_hours }}
+        run: |
+          set -euo pipefail
+          LABELS=$(gh issue view "$ISSUE_NUMBER" --repo "$REPO" --json labels --jq '[.labels[].name] | join(",")')
+          if [ "$ACTION" = "claim" ]; then
+            if echo ",$LABELS," | grep -q ",state:claimed,"; then
+              echo "FAIL: issue #$ISSUE_NUMBER ($TASK_ID) is already claimed."
+              exit 1
+            fi
+            EXPIRES_AT=$(date -u -d "+${TTL_HOURS} hours" +"%Y-%m-%dT%H:%M:%SZ")
+            gh issue edit "$ISSUE_NUMBER" --repo "$REPO" --remove-label "state:ready" --add-label "state:claimed"
+            gh issue comment "$ISSUE_NUMBER" --repo "$REPO" --body "LEASE_CLAIMED task=${TASK_ID} agent=${AGENT} branch=${BRANCH} expires_at=${EXPIRES_AT}"
+          else
+            gh issue edit "$ISSUE_NUMBER" --repo "$REPO" --remove-label "state:claimed" --add-label "state:ready"
+            gh issue comment "$ISSUE_NUMBER" --repo "$REPO" --body "LEASE_RELEASED task=${TASK_ID} agent=${AGENT}"
+          fi

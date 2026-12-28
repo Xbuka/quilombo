@@ -1,0 +1,57 @@
+schema_version: spec/1
+id: QUI-S-005
+repo: quilombo
+app: ci
+milestone: QUI-M-ALPHA
+title: CI OpenTofu Automation & Post-Merge Auto-Release
+why: Eliminate manual post-merge release tagging and local OpenTofu prerequisites by automating milestone releases on push to main and running OpenTofu fmt/validate/plan/apply in GitHub Actions.
+delivery: draft
+risk_class: medium
+owner_only: false
+depends_on:
+  - QUI-S-003
+  - QUI-S-004
+in_scope:
+  - scripts/auto_release.ts scanning done untagged milestones and delegating to buildMilestoneRelease
+  - .github/workflows/tofu.yml running fmt/validate on PRs and guarded plan/apply via TOFU_GITHUB_TOKEN
+  - .github/workflows/auto-release.yml running auto_release.ts on push to main, workflow_call, and workflow_dispatch
+out_of_scope:
+  - Storing OpenTofu secrets or tokens in git
+  - Auto-merging Pull Requests into main
+anchors:
+  - path: scripts/auto_release.ts
+    symbol: findPendingReleases
+    kind: function
+  - path: .github/workflows/tofu.yml
+    symbol: tofu_ci
+    kind: file_new
+  - path: .github/workflows/auto-release.yml
+    symbol: auto_release
+    kind: file_new
+verify_layers:
+  - unit
+  - contract
+  - ci
+  - security
+acs:
+  - id: AC-1
+    layer: unit
+    statement: auto_release.ts selects only milestones with status done whose SemVer tag does not yet exist and delegates cleanly to milestone_release.ts
+    oracle: unit tests verify skipping active/planned and already-tagged milestones plus off-main publish refusal
+    recipe: bun test scripts/auto_release.test.ts
+    threshold: "100% pass"
+  - id: AC-2
+    layer: ci
+    statement: tofu.yml and auto-release.yml pass actionlint with zero errors and never use secrets inside if expressions
+    oracle: actionlint exits 0
+    recipe: actionlint .github/workflows/*.yml
+    threshold: "0 errors"
+  - id: AC-3
+    layer: security
+    statement: Zero secrets or local home paths introduced in workflows or scripts
+    oracle: gitleaks exits 0
+    recipe: gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner
+    threshold: "0 leaks"
+tasks:
+  - QUI-T-005-01
+updated: "2026-12-28"

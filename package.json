@@ -1,0 +1,9 @@
+{
+  "name": "quilombo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "validate-adlc": "bun scripts/validate_adlc.ts ."
+  }
+}

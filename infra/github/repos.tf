@@ -1,0 +1,42 @@
+resource "github_repository" "boiuna" {
+  for_each = var.repos
+
+  name                   = each.key
+  description            = each.value.description
+  visibility             = each.value.visibility
+  topics                 = each.value.topics
+  has_issues             = true
+  has_projects           = true
+  has_wiki               = false
+  allow_merge_commit     = false
+  allow_squash_merge     = true
+  allow_rebase_merge     = false
+  delete_branch_on_merge = true
+  vulnerability_alerts   = true
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+locals {
+  repo_labels = merge([
+    for repo_name in keys(var.repos) : {
+      for label_name, label in var.plane2_labels : "${repo_name}:${label_name}" => {
+        repo        = repo_name
+        name        = label_name
+        color       = label.color
+        description = label.description
+      }
+    }
+  ]...)
+}
+
+resource "github_issue_label" "plane2" {
+  for_each = local.repo_labels
+
+  repository  = github_repository.boiuna[each.value.repo].name
+  name        = each.value.name
+  color       = each.value.color
+  description = each.value.description
+}

@@ -1,0 +1,53 @@
+schema_version: milestone/1
+id: QUI-M-V0.1
+version: v0.1
+kind: improvement
+repo: quilombo
+scope: global
+active_repos:
+  - tempo
+  - chapeleira
+title: Real Evidence, Medallion & Measured Judge (tempo)
+objective: Turn real run_record/1 and agentsview telemetry into trustworthy Gold datasets that establish cost/defect baselines, score guardrail rules, and measure the qualitative Judge before gating.
+depends_on:
+  - QUI-M-BETA
+in_scope:
+  - mefisto Medallion data contract (Bronze RO -> Silver redacted -> Gold DuckDB/Parquet)
+  - Real baseline calculation for verified_changes per USD and defect recurrence rate
+  - Per-rule guardrail scoring (fire, false_block, cost) feeding back into capi
+  - saci human gold-set evaluation for qualitative Judge (advisory until calibrated)
+  - Conversion of real session friction traces into regression test fixtures
+  - Optional OTLP export adapter targeting Datadog (Student Pack) without core coupling
+out_of_scope:
+  - Training Laya or local classifiers before Gold outcomes accumulate
+  - Local inference engine migration (capoeira)
+  - Autonomous ACP execution (escarlate)
+  - Production service deployment
+exit_criteria:
+  - id: EC-1
+    statement: Gold dataset contains real verified runs with published baselines for cost and defect recurrence
+    metric: real_gold_run_records
+    threshold: ">= 20"
+    proof: idempotent 2x mefisto run digest and DuckDB baseline report
+  - id: EC-2
+    statement: At least one noisy guardrail rule is tuned or pruned using measured false_block data
+    metric: rules_calibrated_with_evidence
+    threshold: ">= 1"
+    proof: rule score report plus corresponding config PR
+  - id: EC-3
+    statement: Qualitative Judge agreement and under-classification are measured on a labeled human gold set
+    metric: judge_gold_set_measured
+    threshold: "under_classification == 0 on risk paths before any blocking"
+    proof: saci calibration matrix artifact pinned to rubric version
+nfr_tradeoffs:
+  improves:
+    - Cost and quality observability across real work
+    - Evidence-based pruning of noisy guardrails
+  degrades:
+    - Small manual effort to label initial human gold set
+  mitigation: Start with a focused 20 to 30 real-case gold set and keep Judge advisory until agreement meets target.
+specs: []
+status: planned
+related:
+  - docs/vision/VISION.md
+updated: "2026-12-28"
