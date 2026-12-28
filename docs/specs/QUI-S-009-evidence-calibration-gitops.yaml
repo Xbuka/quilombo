@@ -1,0 +1,99 @@
+schema_version: spec/1
+id: QUI-S-009
+repo: quilombo
+app: gitops
+milestone: QUI-M-V0.2
+title: Evidence and Calibration GitOps reusable workflows
+why: ADR-007 assigns continuous evidence freshness to quilombo with no eighth repository. CI must emit sanitized run_record/1 receipts and a scheduled reusable workflow must invoke the tempo CLIs and open GitOps pull requests, keeping raw local Bronze sessions strictly off Git and out of GitHub Actions.
+delivery: approved
+risk_class: medium
+owner_only: false
+depends_on:
+  - QUI-S-002
+  - QUI-S-007
+in_scope:
+  - Deterministic emit_run_record script producing run_record/1 validated against the lago schema with no secrets, home paths or raw Bronze
+  - Composite step wired into the reusable bun, python, rust and elixir workflows without a new reusable workflow
+  - Scheduled reusable-evidence-gitops workflow invoking tempo-medallion, tempo-git-pr-metrics, tempo-baselines, tempo-rule-scores, tempo-judge-eval and tempo-otlp-export
+  - GitOps pull request opening with dry-run by default and 3-sigma control band auto-merge eligibility labelling
+  - Privacy guard test failing on Bronze paths, home paths or session files in the generated diff
+out_of_scope:
+  - Creating an eighth repository
+  - Reimplementing tempo Python logic inside quilombo
+  - Running any workflow on untrusted fork pull requests or with raw agent sessions
+  - Merging GitOps pull requests without owner approval
+anchors:
+  - path: scripts/emit_run_record.ts
+    symbol: emitRunRecord
+    kind: function
+  - path: scripts/evidence_guard.ts
+    symbol: assertNoBronzeLeak
+    kind: function
+  - path: scripts/evidence_gitops_summary.ts
+    symbol: summarizeEvidenceGitOps
+    kind: function
+  - path: .github/actions/emit-run-record/action.yml
+    symbol: emit_run_record
+    kind: file_new
+  - path: .github/workflows/reusable-evidence-gitops.yml
+    symbol: evidence
+    kind: file_new
+  - path: .github/workflows/evidence-gitops.yml
+    symbol: evidence-gitops
+    kind: file_new
+  - path: .github/workflows/reusable-bun.yml
+    symbol: test
+    kind: section
+  - path: .github/workflows/reusable-python.yml
+    symbol: check
+    kind: section
+  - path: .github/workflows/reusable-rust.yml
+    symbol: test
+    kind: section
+  - path: .github/workflows/reusable-elixir.yml
+    symbol: check-all
+    kind: section
+  - repo: lago
+    path: schemas/run_record.schema.json
+    symbol: RunRecord
+    kind: schema
+verify_layers:
+  - unit
+  - schema
+  - security
+  - ci
+acs:
+  - id: AC-1
+    layer: schema
+    statement: Every emitted receipt validates against run_record/1 and carries no secret, home path or raw Bronze reference
+    oracle: Schema validation plus negative fixtures for leaked values
+    recipe: bun test scripts/emit_run_record.test.ts
+    threshold: "100% valid and 0 leaks"
+  - id: AC-2
+    layer: security
+    statement: The Bronze guard fails on session files, home paths and non-allowlisted evidence directories in the GitOps diff
+    oracle: Guard unit tests over positive and negative fixtures
+    recipe: bun test scripts/evidence_guard.test.ts
+    threshold: "0 false negatives"
+  - id: AC-3
+    layer: ci
+    statement: All workflows including the new reusable-evidence-gitops pass actionlint and pin external actions to Node-24 SHAs and tempo to v0.1.0
+    oracle: actionlint exits 0 and no unpinned reference remains
+    recipe: actionlint .github/workflows/*.yml
+    threshold: "0 findings and 0 unpinned refs"
+  - id: AC-4
+    layer: ci
+    statement: A workflow_dispatch dry-run executes the tempo CLIs over sanitized evidence, opens no pull request and uploads a summary
+    oracle: Live workflow_dispatch or pull_request dry-run workflow run with zero warnings and zero annotations
+    recipe: gh workflow run evidence-gitops.yml -f dry_run=true
+    threshold: "0 annotations and 0 pull requests"
+  - id: AC-5
+    layer: security
+    statement: Repository stays clean under gitleaks and cross-repo ADLC validation with each file at most 750 lines
+    oracle: gitleaks and validate_adlc exit 0
+    recipe: gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+    threshold: "0 leaks"
+tasks:
+  - QUI-T-009-01
+  - QUI-T-009-02
+updated: "2026-12-28"

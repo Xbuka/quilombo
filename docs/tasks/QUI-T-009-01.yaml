@@ -1,0 +1,42 @@
+schema_version: task/1
+id: QUI-T-009-01
+spec: QUI-S-009
+milestone: QUI-M-V0.2
+repo: quilombo
+title: Emit sanitized run_record/1 receipts from reusable CI
+objective: Add emit_run_record and the privacy guard with offline tests, then wire a composite step into the four reusable language workflows so each CI run emits a sanitized run_record/1 receipt.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+  - AC-3
+  - AC-5
+anchors:
+  - path: scripts/emit_run_record.ts
+    symbol: emitRunRecord
+    kind: function
+  - path: scripts/evidence_guard.ts
+    symbol: assertNoBronzeLeak
+    kind: function
+  - path: .github/actions/emit-run-record/action.yml
+    symbol: emit_run_record
+    kind: file_new
+touch:
+  - scripts/emit_run_record.ts
+  - scripts/evidence_guard.ts
+  - .github/actions/emit-run-record
+  - .github/workflows/adlc-check.yml
+  - .github/workflows/reusable-bun.yml
+  - .github/workflows/reusable-python.yml
+  - .github/workflows/reusable-rust.yml
+  - .github/workflows/reusable-elixir.yml
+  - docs/tasks/QUI-T-009-01.yaml
+tests_frozen: []
+verify_commands:
+  - bun test
+  - mise run lint-workflows
+  - mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+  - bun scripts/validate_adlc.ts --brain ../lago . ../chapeleira ../escarlate ../tempo ../capoeira ../paje
+done_when: Receipts validate against run_record/1, the guard rejects Bronze and home paths, all reusable workflows pass actionlint, and gitleaks reports zero leaks.
+max_diff_lines: 700
+updated: "2026-12-28"

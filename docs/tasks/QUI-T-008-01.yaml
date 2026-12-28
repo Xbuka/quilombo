@@ -1,0 +1,45 @@
+schema_version: task/1
+id: QUI-T-008-01
+spec: QUI-S-008
+milestone: QUI-M-V0.2
+repo: quilombo
+title: Add SecretsPort, config validation, redaction and run core
+objective: Add the pure SecretsPort contract with typed errors, the secrets_config/1 schema loader that rejects inline values, the streaming output redactor and runWithSecrets that resolves bindings in memory and aborts before spawning on failure, covered by offline tests.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-3
+  - AC-4
+  - AC-5
+anchors:
+  - path: scripts/secrets/port.ts
+    symbol: SecretsPort
+    kind: interface
+  - path: scripts/secrets/config.ts
+    symbol: loadSecretsConfig
+    kind: function
+  - path: scripts/secrets/redact.ts
+    symbol: redactOutput
+    kind: function
+  - path: scripts/secrets/run.ts
+    symbol: runWithSecrets
+    kind: function
+  - path: schemas/secrets_config.schema.json
+    symbol: SecretsConfig
+    kind: schema
+touch:
+  - schemas/secrets_config.schema.json
+  - scripts/secrets/port.ts
+  - scripts/secrets/config.ts
+  - scripts/secrets/redact.ts
+  - scripts/secrets/run.ts
+  - docs/tasks/QUI-T-008-01.yaml
+tests_frozen: []
+verify_commands:
+  - bun test
+  - mise run check
+  - mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+  - bun scripts/validate_adlc.ts --brain ../lago . ../chapeleira ../escarlate ../tempo ../capoeira ../paje
+done_when: All five ACs pass offline, the adapter swap suite is green for four adapters, a sentinel secret never reaches any output, and gitleaks reports zero leaks.
+max_diff_lines: 700
+updated: "2026-12-28"
