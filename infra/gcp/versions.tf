@@ -26,8 +26,15 @@ terraform {
 
 provider "google" {
   project = var.project_id
+}
 
-  # The Billing Budgets API needs a quota project when called with user credentials.
+# The Billing Budgets API needs a quota project when called with user credentials.
+# Only the budget uses it: with the override, project reads would also require the
+# Cloud Resource Manager API, which is not enabled in this project.
+provider "google" {
+  alias   = "budget"
+  project = var.project_id
+
   billing_project       = var.project_id
   user_project_override = true
 }

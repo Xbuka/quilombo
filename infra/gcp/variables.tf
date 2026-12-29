@@ -18,8 +18,14 @@ variable "budget_id" {
   type        = string
 }
 
-variable "github_repository" {
-  description = "Only workflows of this repository, on main, can use the deploy account."
+variable "github_repository_id" {
+  description = "Numeric ID of the only repository whose workflows, on main, can use the deploy account (Xbuka/quilombo)."
   type        = string
-  default     = "Xbuka/quilombo"
+  default     = "1515064709"
+}
+
+variable "github_owner_id" {
+  description = "Numeric ID of the organization that owns that repository (Xbuka)."
+  type        = string
+  default     = "372423647"
 }

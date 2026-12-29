@@ -31,11 +31,11 @@ resource "google_iam_workload_identity_pool_provider" "quilombo_main" {
   workload_identity_pool_provider_id = "quilombo-main"
 
   attribute_mapping = {
-    "google.subject"       = "assertion.sub"
-    "attribute.repository" = "assertion.repository"
-    "attribute.ref"        = "assertion.ref"
+    "google.subject"          = "assertion.sub"
+    "attribute.repository_id" = "assertion.repository_id"
+    "attribute.ref"           = "assertion.ref"
   }
-  attribute_condition = "assertion.repository == '${var.github_repository}' && assertion.ref == 'refs/heads/main'"
+  attribute_condition = "assertion.repository_owner_id=='${var.github_owner_id}' && assertion.repository_id=='${var.github_repository_id}' && assertion.ref=='refs/heads/main'"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -48,7 +48,7 @@ resource "google_iam_workload_identity_pool_provider" "quilombo_main" {
 }
 
 locals {
-  github_principal = "principalSet://iam.googleapis.com/projects/${var.project_number}/locations/global/workloadIdentityPools/github-ec2-test/attribute.repository/${var.github_repository}"
+  github_principal = "principalSet://iam.googleapis.com/projects/${var.project_number}/locations/global/workloadIdentityPools/github-ec2-test/attribute.repository_id/${var.github_repository_id}"
 }
 
 resource "google_service_account_iam_member" "github_uses_deploy" {

@@ -1,6 +1,8 @@
 # Warns only; it does not stop spending. Free-tier credit is the only credit
 # subtracted, so usage paid by promotional credit still counts.
 resource "google_billing_budget" "ec2_test" {
+  provider = google.budget
+
   billing_account = var.billing_account_id
   display_name    = "EC-2 Cloud Run test"
 
