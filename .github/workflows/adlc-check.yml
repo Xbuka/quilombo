@@ -81,7 +81,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Xbuka/lago
-          ref: main
+          ref: 237bd6e0ca297f8de511221c165389a5f69cd495 # lago main after ADR-009
           path: lago
           persist-credentials: false
           sparse-checkout: schemas
