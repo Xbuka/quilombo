@@ -1,0 +1,52 @@
+schema_version: spec/1
+id: QUI-S-012
+repo: quilombo
+app: gitops
+milestone: QUI-M-V0.4
+title: Manage the EC-2 Cloud Run test resources with OpenTofu
+why: The test resources in Google Cloud were created by hand. Declaring them makes the setup reviewable, repeatable and isolated from the rest of the platform, so the provider can be changed (ADR-010).
+delivery: implemented-unverified
+risk_class: medium
+owner_only: true
+depends_on: []
+in_scope:
+  - Declare the APIs, service accounts, Workload Identity Federation, project role and budget alert in infra/gcp
+  - Adopt the existing resources with import blocks, without recreating or deleting any
+  - Format and validate the stack in CI without cloud credentials
+out_of_scope:
+  - Managing the Google Cloud project, billing account or unrelated resources in it
+  - Deploying a service, the Deploy Port or the Cloud Run adapter commands (QUI-S-011)
+  - Running apply from CI or from an agent
+anchors:
+  - path: infra/gcp/imports.tf
+    symbol: imports
+    kind: file_new
+  - path: .github/workflows/tofu-gcp.yml
+    symbol: validate
+    kind: file_new
+verify_layers:
+  - contract
+  - security
+  - ci
+acs:
+  - id: AC-1
+    layer: ci
+    statement: The stack is formatted and valid
+    oracle: tofu fmt and tofu validate exit 0
+    recipe: tofu -chdir=infra/gcp init -backend=false, then tofu -chdir=infra/gcp validate
+    threshold: "0 errors"
+  - id: AC-2
+    layer: contract
+    statement: The owner's first plan adopts the existing resources without creating or destroying any
+    oracle: Plan summary shows 0 to add and 0 to destroy
+    recipe: tofu -chdir=infra/gcp plan, run by the owner
+    threshold: "0 add and 0 destroy"
+  - id: AC-3
+    layer: security
+    statement: No billing account ID, project ID or secret is in Git
+    oracle: gitleaks returns zero findings and tfvars stay ignored
+    recipe: gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+    threshold: "0 leaks"
+tasks:
+  - QUI-T-012-01
+updated: "2026-12-29"

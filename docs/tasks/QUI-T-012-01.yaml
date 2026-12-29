@@ -1,0 +1,35 @@
+schema_version: task/1
+id: QUI-T-012-01
+spec: QUI-S-012
+milestone: QUI-M-V0.4
+repo: quilombo
+title: Add infra/gcp with import blocks and static CI checks
+objective: Declare the hand-made EC-2 test resources in OpenTofu with import blocks and validate them in CI without credentials; the owner runs plan and apply.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+  - AC-3
+anchors:
+  - path: infra/gcp/imports.tf
+    symbol: imports
+    kind: file_new
+touch:
+  - infra/gcp/README.md
+  - infra/gcp/versions.tf
+  - infra/gcp/variables.tf
+  - infra/gcp/main.tf
+  - infra/gcp/iam.tf
+  - infra/gcp/budget.tf
+  - infra/gcp/imports.tf
+  - infra/gcp/outputs.tf
+  - infra/gcp/terraform.tfvars.example
+  - .github/workflows/tofu-gcp.yml
+tests_frozen: []
+verify_commands:
+  - mise run test
+  - mise run validate-adlc
+  - mise run lint-workflows
+done_when: CI is green and the owner's first plan shows no resource to add or destroy.
+max_diff_lines: 600
+updated: "2026-12-29"
