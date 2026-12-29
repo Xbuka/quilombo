@@ -4,7 +4,7 @@ OpenTofu (Terraform-compatible) for what the Cloud Run test needs: APIs, a deplo
 runtime service account, keyless GitHub Actions access for `main` of this repository, one
 project role and a budget alert. The Cloud Run service itself comes with 22b (issue #23).
 
-> **Owner-only:** `tofu plan` and `tofu apply` use your Google Cloud credentials.
+> CI plans on pull requests and applies on merge (below). The first apply is by hand.
 
 Not managed here: the project, billing, and anything in it that is not part of this test.
 To change provider, replace this folder and follow `ADR-010`.
@@ -52,3 +52,32 @@ gcloud projects get-iam-policy "$P" --flatten='bindings[].members' \
   --filter="bindings.members:$DEPLOY" --format='table(bindings.role, bindings.members)'
 gcloud billing budgets list --billing-account "$B"
 ```
+
+## Plan on pull requests, apply on merge
+
+`.github/workflows/tofu-gcp.yml` uses two keyless accounts, declared in `access/`:
+`ec2-test-plan` (read-only, pull requests) and `ec2-test-apply` (pushes to `main` of this
+workflow only). The apply job stops if the plan deletes or replaces anything.
+
+**CI cannot apply these; run them by hand:** budget changes, the Workload Identity pool
+and provider, any project role other than `roles/run.developer`, and `access/` itself.
+
+### One-time setup (owner)
+
+1. Finish the first apply above, so the state holds the existing resources.
+2. `cd infra/gcp/access`, export the state credentials, then
+   `tofu init && tofu apply -var project_id=<project-id> -var billing_account_id=<billing-account-id>`.
+3. In the repository settings, add the secrets `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`,
+   `GCP_BILLING_ACCOUNT_ID` and `GCP_BUDGET_ID` (the `TOFU_STATE_*` secrets already exist).
+4. Create the environment `gcp` and limit its deployment branches to `main`.
+5. Set the repository variable `TOFU_GCP_ENABLED` to `true`.
+
+### What this trusts
+
+- `apply` cannot change its own permissions: it has no write access to identity pools, no
+  role on the two CI accounts, and can only grant or revoke `roles/run.developer`.
+- It can enable or disable APIs in the shared project and manage the two test accounts,
+  including who may use them. Review changes to `infra/gcp/` as permission changes.
+- A pull request from a branch of this repository can edit the workflow and use the plan
+  account and the state credentials. The state key pair covers the whole bucket, the
+  `github-org` state included; this is already true of `tofu.yml`.
