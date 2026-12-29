@@ -1,0 +1,33 @@
+schema_version: milestone/1
+id: QUI-M-V0.4
+version: v0.4
+kind: improvement
+repo: quilombo
+scope: repo
+parent_milestone: LAG-M-V0.4
+title: Deploy infrastructure as code
+objective: Keep the cloud resources behind the EC-2 test deploy declared in Git, isolated per provider, so they can be reviewed and replaced.
+depends_on:
+  - QUI-M-V0.2
+in_scope:
+  - OpenTofu for the Google Cloud resources of the EC-2 test (ADR-010), adopted by import
+out_of_scope:
+  - Deploy Port, adapters, live deploy and ec2_pass receipt, tracked by their own specs
+exit_criteria:
+  - id: EC-1
+    statement: The first plan against the existing Google Cloud resources only imports them
+    metric: resources_added_or_destroyed
+    threshold: "== 0"
+    proof: plan summary reported by the owner
+nfr_tradeoffs:
+  improves:
+    - Auditable and replaceable cloud setup
+  degrades:
+    - One more OpenTofu stack and state key to maintain
+  mitigation: Keep the folder small, additive IAM only, and no apply from CI.
+specs:
+  - QUI-S-012
+status: active
+related:
+  - docs/intent.md
+updated: "2026-12-29"
