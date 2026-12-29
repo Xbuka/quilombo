@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://boiuna.xbuka.local/schemas/deploy_smoke_receipt.schema.json",
+  "title": "DeploySmokeReceipt",
+  "description": "Portable deployment smoke test, OTel export, swap-test, and rollback rehearsal receipt for EC-2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "receipt_id",
+    "service_name",
+    "stack",
+    "deploy_adapter",
+    "environment",
+    "image_digest",
+    "rollback_image_digest",
+    "receipt_status",
+    "swap_test_passed",
+    "onboarding_minutes",
+    "smoke_http_status",
+    "smoke_passed",
+    "otel_trace_id",
+    "rollback_rehearsed",
+    "deployed_at",
+    "sha",
+    "artifacts"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "deploy_smoke_receipt/1"
+    },
+    "receipt_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "service_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "stack": {
+      "type": "string",
+      "minLength": 1
+    },
+    "deploy_adapter": {
+      "type": "string",
+      "minLength": 1
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "local_swap_test",
+        "live"
+      ]
+    },
+    "image_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "rollback_image_digest": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Previous image digest restored during the rollback rehearsal"
+    },
+    "receipt_status": {
+      "type": "string",
+      "enum": [
+        "ec2_pass",
+        "partial",
+        "fail"
+      ],
+      "description": "Only ec2_pass may be cited as EC-2 proof"
+    },
+    "swap_test_passed": {
+      "type": "boolean"
+    },
+    "onboarding_minutes": {
+      "type": "number",
+      "minimum": 0
+    },
+    "smoke_http_status": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 599
+    },
+    "smoke_passed": {
+      "type": "boolean"
+    },
+    "otel_trace_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "not": {
+        "const": "00000000000000000000000000000000"
+      }
+    },
+    "rollback_rehearsed": {
+      "type": "boolean"
+    },
+    "deployed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,40}$"
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "sha256"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "smoke_passed": {
+            "const": true
+          }
+        },
+        "required": [
+          "smoke_passed"
+        ]
+      },
+      "then": {
+        "properties": {
+          "smoke_http_status": {
+            "type": "integer",
+            "minimum": 200,
+            "maximum": 299
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "rollback_rehearsed": {
+            "const": true
+          }
+        },
+        "required": [
+          "rollback_rehearsed"
+        ]
+      },
+      "then": {
+        "properties": {
+          "rollback_image_digest": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "receipt_status": {
+            "const": "ec2_pass"
+          }
+        },
+        "required": [
+          "receipt_status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "environment": {
+            "const": "live"
+          },
+          "smoke_passed": {
+            "const": true
+          },
+          "swap_test_passed": {
+            "const": true
+          },
+          "rollback_rehearsed": {
+            "const": true
+          },
+          "onboarding_minutes": {
+            "type": "number",
+            "exclusiveMaximum": 15
+          }
+        }
+      }
+    }
+  ]
+}

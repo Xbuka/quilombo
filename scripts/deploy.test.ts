@@ -1,0 +1,124 @@
+import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { composeAdapter } from "./deploy/adapters/compose";
+import { dockerAdapter } from "./deploy/adapters/docker";
+import { loopbackUrl, type DeployAdapter, type Runner } from "./deploy/port";
+import { rehearse, smoke, type Collector, type Release } from "./deploy/rehearse";
+import { buildReceipt } from "./deploy_rehearsal";
+import { loadSchemaRegistry, validateDocument } from "./validate_adlc";
+
+const release = (version: string, hex: string): Release => ({ image: `app:${version}`, digest: `sha256:${hex.repeat(64)}`, version });
+const previous = release("1.0.0", "a");
+const current = release("1.0.1", "b");
+
+/** In-memory adapter: serves the deployed image's version and reports its span to the collector. */
+function fake(broken: string[] = []) {
+  const spans = new Set<string>();
+  const log: string[] = [];
+  let server: ReturnType<typeof Bun.serve> | undefined;
+  const collector: Collector = { endpoint: "http://collector", received: (id) => spans.has(id), stop: () => {} };
+  const adapter: DeployAdapter = {
+    name: "fake",
+    async deploy({ image }) {
+      server?.stop(true);
+      log.push(image);
+      const version = image.split(":")[1]!;
+      server = Bun.serve({
+        port: 0,
+        hostname: "127.0.0.1",
+        fetch(request) {
+          const traceId = crypto.randomUUID().replaceAll("-", "");
+          spans.add(traceId);
+          const path = new URL(request.url).pathname;
+          return Response.json(path === "/version" ? { version } : {}, {
+            status: broken.includes(version) ? 500 : 200,
+            headers: { "x-trace-id": traceId },
+          });
+        },
+      });
+      return { url: `http://127.0.0.1:${server.port}` };
+    },
+    async down() {
+      server?.stop(true);
+      server = undefined;
+    },
+  };
+  return { adapter, collector, log };
+}
+
+const rehearseFake = async (broken: string[] = []) => {
+  const main = fake(broken);
+  const swap: DeployAdapter = { ...main.adapter, name: "other" };
+  const result = await rehearse({
+    service: "sample", primary: main.adapter, swap, previous, current, collector: main.collector, startedAt: Date.now(), attempts: 1,
+  });
+  return { result, log: main.log };
+};
+
+const receiptFor = (result: Awaited<ReturnType<typeof rehearseFake>>["result"]) =>
+  buildReceipt({ result, previous, current, sha: "c".repeat(40), deployedAt: "2026-12-29T00:00:00Z" });
+
+describe("deploy port", () => {
+  test("rolls back by the previous image and swaps adapters with the same image", async () => {
+    const { result, log } = await rehearseFake();
+    expect(log).toEqual(["app:1.0.0", "app:1.0.1", "app:1.0.0", "app:1.0.1", "app:1.0.1"]);
+    expect(receiptFor(result).receipt_status).toBe("partial");
+    expect(result.rollbackRehearsed && result.swapTestPassed).toBe(true);
+  });
+
+  test("an unhealthy release yields a fail receipt", async () => {
+    const { result } = await rehearseFake(["1.0.1"]);
+    const receipt = receiptFor(result);
+    expect(receipt.receipt_status).toBe("fail");
+    expect(receipt.smoke_passed).toBe(false);
+  });
+
+  test("a healthy service whose span never arrives does not pass smoke", async () => {
+    const { adapter } = fake();
+    const { url } = await adapter.deploy({ service: "sample", image: current.image, env: {} });
+    const silent: Collector = { endpoint: "", received: () => false, stop: () => {} };
+    expect((await smoke(url, current.version, silent, 1)).passed).toBe(false);
+    await adapter.down("sample");
+  });
+
+  test("identical images cannot prove a rollback", async () => {
+    const main = fake();
+    await expect(
+      rehearse({ service: "s", primary: main.adapter, swap: main.adapter, previous, current: previous, collector: main.collector, startedAt: 0 }),
+    ).rejects.toThrow("must differ");
+  });
+
+  test("adapters publish on loopback only", async () => {
+    const commands: string[][] = [];
+    const exec: Runner = (cmd) => {
+      commands.push(cmd);
+      return "127.0.0.1:4321";
+    };
+    for (const adapter of [composeAdapter(exec), dockerAdapter(exec)]) {
+      expect(await adapter.deploy({ service: "s", image: "app:1", env: {} })).toEqual({ url: "http://127.0.0.1:4321" });
+    }
+    expect(commands.flat()).toContain("127.0.0.1::8080");
+    expect(() => loopbackUrl("")).toThrow();
+  });
+});
+
+describe("deploy_smoke_receipt/1 rules", () => {
+  const registry = loadSchemaRegistry(join(import.meta.dir, "..", "schemas"));
+  const issues = async (change: Record<string, unknown>) => {
+    const { result } = await rehearseFake();
+    return validateDocument({ ...receiptFor(result), ...change }, "deploy_smoke_receipt.schema.json", registry);
+  };
+
+  test("a local swap test can never be ec2_pass", async () => {
+    expect((await issues({ receipt_status: "ec2_pass" })).map((i) => i.path)).toContain("$.environment");
+  });
+
+  test("ec2_pass needs onboarding under 15 minutes", async () => {
+    expect(await issues({ receipt_status: "ec2_pass", environment: "live" })).toEqual([]);
+    expect(await issues({ receipt_status: "ec2_pass", environment: "live", onboarding_minutes: 15 })).toHaveLength(1);
+  });
+
+  test("a rehearsed rollback names the restored digest", async () => {
+    expect(await issues({ rollback_image_digest: null })).toHaveLength(1);
+  });
+});

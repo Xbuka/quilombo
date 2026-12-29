@@ -1,0 +1,105 @@
+import type { DeployAdapter } from "./port";
+
+export interface Release {
+  image: string;
+  digest: string;
+  version: string;
+}
+
+export interface Smoke {
+  status: number;
+  passed: boolean;
+  traceId: string;
+}
+
+export interface Collector {
+  endpoint: string;
+  received(traceId: string): boolean;
+  stop(): void;
+}
+
+/** Minimal OTLP/HTTP trace sink, so the receipt cites a span that really arrived. */
+export function startCollector(hostname = process.platform === "linux" ? "0.0.0.0" : "127.0.0.1"): Collector {
+  const seen = new Set<string>();
+  const server = Bun.serve({
+    hostname,
+    port: 0,
+    async fetch(request) {
+      const body = (await request.json()) as { resourceSpans?: { scopeSpans?: { spans?: { traceId?: string }[] }[] }[] };
+      for (const resource of body.resourceSpans ?? []) {
+        for (const scope of resource.scopeSpans ?? []) {
+          for (const span of scope.spans ?? []) if (span.traceId) seen.add(span.traceId);
+        }
+      }
+      return Response.json({});
+    },
+  });
+  return {
+    endpoint: `http://host.docker.internal:${server.port}`,
+    received: (traceId) => seen.has(traceId),
+    stop: () => void server.stop(true),
+  };
+}
+
+/** Passes only when the service is healthy, reports the expected version and its span arrived. */
+export async function smoke(url: string, version: string, collector: Collector, attempts = 40, delayMs = 250): Promise<Smoke> {
+  let last: Smoke = { status: 503, passed: false, traceId: "" };
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      const health = await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(3000) });
+      const info = (await (await fetch(`${url}/version`, { signal: AbortSignal.timeout(3000) })).json()) as { version?: string };
+      const traceId = health.headers.get("x-trace-id") ?? "";
+      last = { status: health.status, traceId, passed: health.ok && info.version === version && collector.received(traceId) };
+      if (last.passed) return last;
+    } catch {
+      // Not listening yet.
+    }
+    await Bun.sleep(delayMs);
+  }
+  return last;
+}
+
+export interface Rehearsal {
+  smoke: Smoke;
+  onboardingMinutes: number;
+  rollbackRehearsed: boolean;
+  swapTestPassed: boolean;
+}
+
+/** previous -> current -> rollback to previous -> current, then the same image on the other adapter. */
+export async function rehearse(options: {
+  service: string;
+  primary: DeployAdapter;
+  swap: DeployAdapter;
+  previous: Release;
+  current: Release;
+  collector: Collector;
+  startedAt: number;
+  attempts?: number;
+}): Promise<Rehearsal> {
+  const { service, primary, swap, previous, current, collector, attempts } = options;
+  const env = { OTEL_EXPORTER_OTLP_ENDPOINT: collector.endpoint };
+  const release = async (adapter: DeployAdapter, target: Release): Promise<Smoke> => {
+    const { url } = await adapter.deploy({ service, image: target.image, env });
+    return smoke(url, target.version, collector, attempts);
+  };
+  if (previous.digest === current.digest) throw new Error("rehearse: previous and current images must differ");
+  try {
+    const first = await release(primary, previous);
+    const onboardingMinutes = Number(((Date.now() - options.startedAt) / 60_000).toFixed(3));
+    const upgraded = await release(primary, current);
+    const restored = await release(primary, previous);
+    const final = await release(primary, current);
+    await primary.down(service);
+    const swapped = await release(swap, current);
+    return {
+      smoke: { ...final, passed: first.passed && upgraded.passed && final.passed },
+      onboardingMinutes,
+      rollbackRehearsed: first.passed && upgraded.passed && restored.passed,
+      swapTestPassed: swapped.passed,
+    };
+  } finally {
+    await primary.down(service);
+    await swap.down(service);
+  }
+}
