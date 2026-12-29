@@ -1,0 +1,29 @@
+schema_version: task/1
+id: QUI-T-010-01
+spec: QUI-S-010
+milestone: QUI-M-V0.4
+repo: quilombo
+title: Add the guided bootstrap CLI and skill
+objective: Generate a validated project skeleton for greenfield and legacy onboarding and record how long it took.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+  - AC-3
+anchors:
+  - path: scripts/bootstrap.ts
+    symbol: bootstrap
+    kind: function
+touch:
+  - scripts/bootstrap.ts
+  - scripts/bootstrap/templates.ts
+  - scripts/bootstrap.test.ts
+  - scripts/validate_adlc.ts
+  - docs/skills/bootstrap.md
+tests_frozen: []
+verify_commands:
+  - bun test
+  - mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+done_when: Both modes generate a valid skeleton offline and all checks exit 0.
+max_diff_lines: 700
+updated: "2026-12-29"
