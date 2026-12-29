@@ -1,0 +1,58 @@
+schema_version: spec/1
+id: QUI-S-010
+repo: quilombo
+app: bootstrap
+milestone: QUI-M-V0.4
+title: Guided stack bootstrap CLI and skill
+why: A new stack or a legacy onboarding should start from the same contracts, CI wiring and secret scanning in minutes, with the trade-off written down.
+delivery: verified
+risk_class: medium
+owner_only: false
+depends_on:
+  - QUI-S-002
+in_scope:
+  - bootstrap.ts generating a greenfield service or a Legacy SoT onboarding skeleton
+  - Project declaration that lets the validator accept a repo outside the platform
+  - Recording onboarding_minutes and a guided skill document
+out_of_scope:
+  - Creating GitHub repositories
+  - Deploying the generated service
+anchors:
+  - path: scripts/bootstrap.ts
+    symbol: bootstrap
+    kind: function
+  - path: scripts/bootstrap/templates.ts
+    symbol: renderSkeleton
+    kind: function
+  - path: scripts/validate_adlc.ts
+    symbol: projectRegistry
+    kind: function
+  - path: docs/skills/bootstrap.md
+    symbol: guided_stack_bootstrap
+    kind: section
+verify_layers:
+  - unit
+  - security
+  - schema
+acs:
+  - id: AC-1
+    layer: unit
+    statement: Greenfield and legacy skeletons are generated offline, validate and record onboarding under 15 minutes
+    oracle: bun test
+    recipe: bun test scripts/bootstrap.test.ts
+    threshold: "< 15 minutes and 0 validation issues"
+  - id: AC-2
+    layer: security
+    statement: Generated files hold no secrets or local home paths
+    oracle: gitleaks exit 0 on the generated folder
+    recipe: bun test scripts/bootstrap.test.ts
+    threshold: "0 leaks"
+  - id: AC-3
+    layer: schema
+    statement: A project declaration that reuses a platform name or prefix is rejected
+    oracle: validator reports an issue
+    recipe: bun test scripts/bootstrap.test.ts
+    threshold: "100% of negative fixtures rejected"
+tasks:
+  - QUI-T-010-01
+updated: "2026-12-29"

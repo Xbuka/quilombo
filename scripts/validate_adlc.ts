@@ -224,6 +224,44 @@ export function validateGlossaryFile(file: string, registry: SchemaRegistry): Va
   return issues;
 }
 
+const PLATFORM_REPOS = ["lago", "quilombo", "chapeleira", "escarlate", "tempo", "capoeira", "paje"];
+const PLATFORM_PREFIXES = ["LAG", "QUI", "CHA", "ESC", "TEM", "CAP", "PAJ"];
+
+// A repo outside the platform declares its own name and id prefix in docs/adlc_project.yaml.
+// The extension applies only to that repo's documents.
+function projectRegistry(
+  absRepo: string,
+  base: SchemaRegistry,
+  issues: ValidationIssue[],
+): SchemaRegistry {
+  const file = join(absRepo, "docs", "adlc_project.yaml");
+  if (!existsSync(file)) return base;
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = Bun.YAML.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+  } catch (err) {
+    issues.push({ file, path: "$", message: `YAML parse error: ${String(err)}` });
+    return base;
+  }
+  const { schema_version, repo, id_prefix, ...rest } = parsed ?? {};
+  const validName = typeof repo === "string" && /^[a-z][a-z0-9-]{1,38}$/.test(repo) && !PLATFORM_REPOS.includes(repo);
+  const validPrefix = typeof id_prefix === "string" && /^[A-Z]{3}$/.test(id_prefix) && !PLATFORM_PREFIXES.includes(id_prefix);
+  if (schema_version !== "adlc_project/1" || !validName || !validPrefix || Object.keys(rest).length > 0) {
+    issues.push({ file, path: "$", message: "invalid adlc_project/1: need repo and id_prefix that do not reuse platform names" });
+    return base;
+  }
+  const shared = structuredClone(base.byId.get("ast_anchor.schema.json")!);
+  const defs = shared.$defs!;
+  defs.repo_enum.enum!.push(repo as string);
+  for (const key of ["milestone_id", "spec_id", "task_id"]) {
+    defs[key].pattern = defs[key].pattern!.replace("(LAG|", `(${id_prefix as string}|LAG|`);
+  }
+  const byId = new Map(base.byId);
+  byId.set("ast_anchor.schema.json", shared);
+  if (shared.$id) byId.set(shared.$id, shared);
+  return { byId };
+}
+
 function listYamlFiles(dir: string): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
@@ -253,6 +291,7 @@ export function validateRepos(repoPaths: string[], schemaDir: string): ValidateR
 
   for (const repoPath of repoPaths) {
     const absRepo = resolve(repoPath);
+    const repoRegistry = projectRegistry(absRepo, registry, issues);
     const glossaryPath = join(absRepo, "docs", "glossary.yaml");
     if (existsSync(glossaryPath)) {
       checkedFiles += 1;
@@ -275,7 +314,7 @@ export function validateRepos(repoPaths: string[], schemaDir: string): ValidateR
           issues.push({ file, path: "$", message: `YAML parse error: ${String(err)}` });
           continue;
         }
-        const docIssues = validateDocument(parsed, schemaName, registry, file);
+        const docIssues = validateDocument(parsed, schemaName, repoRegistry, file);
         issues.push(...docIssues);
 
         const id = typeof parsed?.id === "string" ? parsed.id : "";
