@@ -11,6 +11,7 @@ depends_on:
   - QUI-M-V0.2
 in_scope:
   - OpenTofu for the Google Cloud resources of the EC-2 test (ADR-010), adopted by import
+  - Plan on pull requests and apply on merge for that stack
 out_of_scope:
   - Deploy Port, adapters, live deploy and ec2_pass receipt, tracked by their own specs
 exit_criteria:
@@ -24,9 +25,10 @@ nfr_tradeoffs:
     - Auditable and replaceable cloud setup
   degrades:
     - One more OpenTofu stack and state key to maintain
-  mitigation: Keep the folder small, additive IAM only, and no apply from CI.
+  mitigation: Keep the folder small, additive IAM only, and limited keyless apply from CI.
 specs:
   - QUI-S-012
+  - QUI-S-013
 status: active
 related:
   - docs/intent.md

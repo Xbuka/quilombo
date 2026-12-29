@@ -1,0 +1,30 @@
+schema_version: task/1
+id: QUI-T-013-01
+spec: QUI-S-013
+milestone: QUI-M-V0.4
+repo: quilombo
+title: Add CI access stack and plan and apply jobs for infra/gcp
+objective: Declare keyless plan and apply access in infra/gcp/access and add gated plan and apply jobs to the tofu-gcp workflow.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+  - AC-3
+anchors:
+  - path: infra/gcp/access/main.tf
+    symbol: apply
+    kind: file_new
+touch:
+  - infra/gcp/access/main.tf
+  - infra/gcp/access/variables.tf
+  - infra/gcp/access/versions.tf
+  - infra/gcp/README.md
+  - .github/workflows/tofu-gcp.yml
+tests_frozen: []
+verify_commands:
+  - mise run test
+  - mise run validate-adlc
+  - mise run lint-workflows
+done_when: CI is green with plan and apply gated off, and the owner has reviewed the roles.
+max_diff_lines: 450
+updated: "2026-12-29"

@@ -1,0 +1,53 @@
+schema_version: spec/1
+id: QUI-S-013
+repo: quilombo
+app: gitops
+milestone: QUI-M-V0.4
+title: Plan on pull requests and apply on merge for the GCP stack
+why: The owner wants the Google Cloud stack applied by CI after a merge to main, without long-lived keys and without CI being able to widen its own access.
+delivery: implemented-unverified
+risk_class: high
+owner_only: true
+depends_on:
+  - QUI-S-012
+in_scope:
+  - Declare a separate identity pool and read-only plan and limited apply accounts in infra/gcp/access, applied by the owner
+  - Plan on pull requests and apply on pushes to main, refusing deletions
+  - Keep plan and apply off until the owner enables them
+out_of_scope:
+  - Creating any account, role, secret or variable from an agent or from CI
+  - Applying identity pool, budget or access changes from CI
+  - Deploying a service
+anchors:
+  - path: infra/gcp/access/main.tf
+    symbol: apply
+    kind: file_new
+  - path: .github/workflows/tofu-gcp.yml
+    symbol: apply
+    kind: section
+verify_layers:
+  - contract
+  - security
+  - ci
+acs:
+  - id: AC-1
+    layer: ci
+    statement: Both stacks are valid and the workflow lints
+    oracle: tofu validate and actionlint exit 0
+    recipe: actionlint .github/workflows/tofu-gcp.yml
+    threshold: "0 errors"
+  - id: AC-2
+    layer: security
+    statement: The apply account has no permission that changes its own access
+    oracle: Review of the roles in infra/gcp/access
+    recipe: owner reviews the access plan before applying it
+    threshold: "0 self-escalating roles"
+  - id: AC-3
+    layer: ci
+    statement: After setup, a pull request shows a plan and a merge applies it
+    oracle: Workflow runs succeed
+    recipe: run by the owner after the one-time setup
+    threshold: "2 successful jobs"
+tasks:
+  - QUI-T-013-01
+updated: "2026-12-29"
