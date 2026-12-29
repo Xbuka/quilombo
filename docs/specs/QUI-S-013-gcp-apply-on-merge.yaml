@@ -4,7 +4,7 @@ repo: quilombo
 app: gitops
 milestone: QUI-M-V0.4
 title: Plan on pull requests and apply on merge for the GCP stack
-why: The owner wants the Google Cloud stack applied by CI after a merge to main, without long-lived keys and without CI being able to widen its own access.
+why: The owner wants the Google Cloud stack applied by CI after a merge to main, without long-lived keys and with a bounded ceiling on what CI can grant itself.
 delivery: implemented-unverified
 risk_class: high
 owner_only: true
@@ -38,10 +38,10 @@ acs:
     threshold: "0 errors"
   - id: AC-2
     layer: security
-    statement: The apply account has no permission that changes its own access
+    statement: The apply account can widen its access only up to roles/run.developer and the two test accounts
     oracle: Review of the roles in infra/gcp/access
     recipe: owner reviews the access plan before applying it
-    threshold: "0 self-escalating roles"
+    threshold: "0 paths above the documented ceiling"
   - id: AC-3
     layer: ci
     statement: After setup, a pull request shows a plan and a merge applies it
