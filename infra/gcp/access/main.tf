@@ -2,9 +2,10 @@
 # on main. A separate identity pool from the deploy one, so a pull request can
 # never become the deploy account.
 #
-# Neither account can change its own permissions: no write access to identity
-# pools, no role on these two accounts, and the only project role `apply` can
-# grant or revoke is roles/run.developer.
+# `plan` is read-only. `apply` can widen itself up to a known ceiling, accepted by
+# the owner: it can grant or revoke roles/run.developer for any principal, itself
+# included, and can act as the two test accounts. It cannot grant other project
+# roles, write identity pools, or change the two CI accounts.
 
 locals {
   workflow = "${var.github_repository}/.github/workflows/tofu-gcp.yml@refs/heads/main"

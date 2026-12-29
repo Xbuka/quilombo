@@ -74,8 +74,10 @@ and provider, any project role other than `roles/run.developer`, and `access/` i
 
 ### What this trusts
 
-- `apply` cannot change its own permissions: it has no write access to identity pools, no
-  role on the two CI accounts, and can only grant or revoke `roles/run.developer`.
+- `apply` can widen itself up to a ceiling the owner accepted: it can grant or revoke
+  `roles/run.developer` for any principal, itself included, anywhere in the shared
+  project. It cannot grant other project roles (so not owner), write identity pools,
+  change the two CI accounts, or change billing.
 - It can enable or disable APIs in the shared project and manage the two test accounts,
   including who may use them. Review changes to `infra/gcp/` as permission changes.
 - A pull request from a branch of this repository can edit the workflow and use the plan
