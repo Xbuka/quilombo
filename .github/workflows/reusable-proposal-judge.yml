@@ -2,14 +2,24 @@ name: Reusable Proposal Judge
 
 # Judges ADR and spec text with tempo/saci and the Antigravity CLI (agy) signed in on the
 # owner's Mac runner, and publishes the `proposal-judge` commit status.
-# Call it from `pull_request_target`: the workflow then comes from the base branch, so a PR
-# cannot edit its own judge. The PR is never checked out or executed: a hosted job fetches
+# Call it from `workflow_run` with `head_sha`: the workflow then comes from the default branch,
+# so a PR cannot edit its own judge. (GitHub blocks `pull_request_target` by default in public
+# repositories.) The PR is never checked out or executed: a hosted job fetches
 # the proposal files as text, and only that text reaches the Mac. Fork PRs never do.
-# The Mac job runs only when the repository variable PROPOSAL_JUDGE_ENABLED is `true`.
+# The Mac job runs only when the caller passes `enabled: true`.
 
 on:
   workflow_call:
     inputs:
+      enabled:
+        description: Send proposals to the runner. While false, a proposal PR cannot pass
+        type: boolean
+        required: false
+        default: false
+      head_sha:
+        description: Commit to judge; its open pull request is looked up
+        type: string
+        required: true
       paths_regex:
         description: Extended regex for the files that are proposals
         type: string
@@ -50,13 +60,11 @@ jobs:
       statuses: write
     outputs:
       count: ${{ steps.fetch.outputs.count }}
+      pr: ${{ steps.fetch.outputs.pr }}
       bundle: ${{ steps.fetch.outputs.bundle }}
     env:
       GH_TOKEN: ${{ github.token }}
-      PR: ${{ github.event.pull_request.number }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      HEAD_SHA: ${{ inputs.head_sha }}
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
@@ -72,16 +80,21 @@ jobs:
           PATHS_REGEX: ${{ inputs.paths_regex }}
         run: |
           set -euo pipefail
-          if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+          # Only an open pull request into the default branch: against another base the file
+          # list can hide a proposal, so nothing may pass.
+          PR="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/pulls?per_page=100" |
+            jq -r --arg sha "$HEAD_SHA" --arg base "$DEFAULT_BRANCH" \
+              '[.[] | select(.state == "open" and .head.sha == $sha and .base.ref == $base)][0].number // empty')"
+          if [ -z "$PR" ]; then
+            echo "::error::No open pull request into the default branch has this head."
+            exit 1
+          fi
+          echo "pr=${PR}" >> "$GITHUB_OUTPUT"
+          PR_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}")"
+          if [ "$(jq -r '.head.repo.full_name' <<<"$PR_JSON")" != "$GITHUB_REPOSITORY" ]; then
             echo "::error::Fork PRs are not judged, so they cannot pass."
             exit 1
           fi
-          # Against another base the file list can hide a proposal, so nothing may pass.
-          if [ "$BASE_REF" != "$DEFAULT_BRANCH" ]; then
-            echo "::error::Only pull requests into the default branch are judged."
-            exit 1
-          fi
-          PR_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}")"
           if [ "$(jq -r .head.sha <<<"$PR_JSON")" != "$HEAD_SHA" ]; then
             echo "::error::The PR moved while this run was starting."
             exit 1
@@ -127,8 +140,7 @@ jobs:
     needs: collect
     if: >-
       needs.collect.outputs.count != '0' &&
-      vars.PROPOSAL_JUDGE_ENABLED == 'true' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      inputs.enabled
     runs-on: ${{ fromJSON(inputs.runner_labels) }}
     timeout-minutes: 30
     # No write scope here: this job reads untrusted text on a personal machine.
@@ -198,8 +210,8 @@ jobs:
       statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
-      PR: ${{ github.event.pull_request.number }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR: ${{ needs.collect.outputs.pr }}
+      HEAD_SHA: ${{ inputs.head_sha }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       COUNT: ${{ needs.collect.outputs.count }}
       COLLECT: ${{ needs.collect.result }}
