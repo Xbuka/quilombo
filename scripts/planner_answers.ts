@@ -48,7 +48,10 @@ export function parseQuestions(markdown: string): Parsed {
     const statuses = plain.filter((l) => /^Status:/.test(l));
     const status = statuses.length === 1 ? statuses[0].match(/^Status:\s*(open|answered|replaced)\s*$/)?.[1] : undefined;
     const options = plain.flatMap((l) => l.match(/^- ([A-Z]):/)?.[1] ?? []);
-    const rec = plain.map((l) => l.match(/^Recommendation:\s*\**\s*(yes|no|[A-Z])\b/)?.[1]).find(Boolean) ?? null;
+    const recs = plain.filter((l) => /^Recommendation:/.test(l));
+    const found = recs.length === 1 ? recs[0].match(/^Recommendation:\s*(?:\*\*(yes|no|[A-Z])\*\*|(yes|no|[A-Z])(?=[.,;:]|$))/) : null;
+    const rec = found?.[1] ?? found?.[2] ?? null;
+    if (recs.length > 1) errors.push(`Q${n}: more than one Recommendation`);
     if (!status) errors.push(`Q${n}: needs one Status of open, answered or replaced`);
     if (status === "answered" && !plain.some((l) => /^Answer:\s*\S/.test(l))) errors.push(`Q${n}: answered without an Answer`);
     if (status === "open" && !rec) errors.push(`Q${n}: open without a Recommendation`);
@@ -64,7 +67,7 @@ export function parseQuestions(markdown: string): Parsed {
     const fence = /^\s*```/.test(line);
     const code = fenced || fence;
     if (fence) fenced = !fenced;
-    if (!code && /^## /.test(line)) {
+    if (!code && /^##? /.test(line)) {
       close();
       inSection = /^## Questions\b/.test(line);
       if (inSection) round += 1;
@@ -96,7 +99,7 @@ export function renderQuestions(markdown: string): string | null {
   if (errors.length > 0) throw new Error(`unreadable question block: ${errors.join("; ")}`);
   const open = questions.filter((q) => q.open);
   if (open.length === 0) return null;
-  const sample = open.map((q) => `${q.n} yes`).join("\n");
+  const sample = open.map((q) => `${q.n} ${q.recommendation === "no" ? "no" : "yes"}`).join("\n");
   return [
     "# Open questions",
     "",
@@ -137,7 +140,8 @@ export function parseAnswers(event: CommentEvent, questions: Question[], ownerId
   if (!Number.isInteger(ownerId) || ownerId <= 0 || comment?.user?.id !== ownerId) {
     return { rejected: "not the owner" };
   }
-  if (comment.performed_via_github_app !== null && comment.performed_via_github_app !== undefined) {
+  // Fail closed: a payload without the field says nothing about the app.
+  if (comment.performed_via_github_app !== null) {
     return { rejected: "posted through an app" };
   }
   const lines = (comment.body ?? "").split(/\r?\n/);
@@ -178,7 +182,8 @@ export function parseAnswers(event: CommentEvent, questions: Question[], ownerId
     const value = parts.join("\n");
     const bare = value.replace(/[*_`]/g, "").replace(/^-\s*/, "").replace(/[.!)]+$/, "").trim();
     if (/^(yes|sim)$/i.test(bare)) {
-      if (question.recommendation) accepted.push({ n, kind: "recommendation", value: question.recommendation });
+      if (question.recommendation === "no") unclear.push({ n, reason: "yes to a recommendation of no" });
+      else if (question.recommendation) accepted.push({ n, kind: "recommendation", value: question.recommendation });
       else unclear.push({ n, reason: "no recommendation to accept" });
     } else if (/^[A-Za-z]$/.test(bare)) {
       const letter = bare.toUpperCase();
