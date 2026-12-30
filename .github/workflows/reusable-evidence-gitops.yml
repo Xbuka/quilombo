@@ -17,7 +17,7 @@ on:
         description: Pinned Xbuka/quilombo SHA or tag
         type: string
         required: false
-        default: "16f95683b13e28b4aa3c1f8489318916859318a9"
+        default: "7bc47d49af27b00770d5e52b3768d11ad0f7d79c"
       tempo_ref:
         description: Pinned Xbuka/tempo SHA or tag
         type: string
@@ -80,7 +80,7 @@ jobs:
         run: echo "now=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Emit sanitized CI run_record/1 seed
-        uses: Xbuka/quilombo/.github/actions/emit-run-record@7bc47d49af27b00770d5e52b3768d11ad0f7d79c
+        uses: ./quilombo/.github/actions/emit-run-record
         with:
           repo: ${{ github.event.repository.name }}
           sha: ${{ github.sha }}

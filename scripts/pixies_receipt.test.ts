@@ -2,13 +2,19 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { loadSchemaRegistry, validateDocument } from "./validate_adlc";
 
 // Runs the pinned release itself: these are the receipt guarantees this repo depends on.
 const SUPPORTED = (process.platform === "linux" && process.arch === "x64") || (process.platform === "darwin" && process.arch === "arm64");
-const SCHEMA = JSON.parse(readFileSync(join(import.meta.dir, "../schemas/run_record.schema.json"), "utf8")) as {
-  required: string[];
-  properties: Record<string, unknown>;
-};
+const SCHEMA_DIR = join(import.meta.dir, "../schemas");
+
+/** Full schema validation of a receipt, nested objects included. */
+function schemaIssues(receipt: unknown): string[] {
+  const registry = loadSchemaRegistry(SCHEMA_DIR);
+  const schema = JSON.parse(readFileSync(join(SCHEMA_DIR, "run_record.schema.json"), "utf8"));
+  registry.byId.set("run_record.schema.json", schema);
+  return validateDocument(receipt, "run_record.schema.json" as "spec.schema.json", registry).map((i) => `${i.path}: ${i.message}`);
+}
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 
 describe.skipIf(!SUPPORTED)("run_record/1 from the released pixies", () => {
@@ -34,8 +40,10 @@ describe.skipIf(!SUPPORTED)("run_record/1 from the released pixies", () => {
   test("writes a receipt that matches the schema and marks a failed command", () => {
     expect(record("ok.json", "mise run test", SHA, 2)).toBe(0);
     const receipt = JSON.parse(readFileSync(join(dir, "ok.json"), "utf8")) as Record<string, unknown>;
-    for (const key of SCHEMA.required) expect(receipt).toHaveProperty(key);
-    for (const key of Object.keys(receipt)) expect(Object.keys(SCHEMA.properties)).toContain(key);
+    expect(schemaIssues(receipt)).toEqual([]);
+    // The validator must be able to fail, at the top level and inside a nested object.
+    expect(schemaIssues({ ...receipt, extra: true })).not.toEqual([]);
+    expect(schemaIssues({ ...receipt, acceptance: { command: "x", exit_code: 0, sha256: "nope" } })).not.toEqual([]);
     expect(receipt.record_id).toBe("run-0123456789ab-1");
     expect(receipt.verdict).toBe("fail");
   });
@@ -45,7 +53,9 @@ describe.skipIf(!SUPPORTED)("run_record/1 from the released pixies", () => {
     const cases: Array<[string, string?]> = [
       [["ls ", "/home", "/someone/x"].join("")],
       [["echo ", "ghp", "_", "a".repeat(30)].join("")],
-      [["cat ~/", ".claude", "/x"].join("")],
+      // Bronze markers alone, so a home-path refusal cannot stand in for them.
+      [["cat ", ".claude", "/x"].join("")],
+      [["cat ", "opencode", ".db"].join("")],
       ["mise run test", "not-hex"],
     ];
     for (const [command, sha] of cases) {

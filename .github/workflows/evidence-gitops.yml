@@ -39,7 +39,7 @@ jobs:
     with:
       dry_run: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != false) || (github.event_name == 'schedule' && vars.EVIDENCE_GITOPS_LIVE != 'true') }}
       target_repo: ${{ inputs.target_repo || 'Xbuka/lago' }}
-      quilombo_ref: ${{ github.event_name == 'pull_request' && github.sha || '16f95683b13e28b4aa3c1f8489318916859318a9' }}
+      quilombo_ref: ${{ github.event_name == 'pull_request' && github.sha || '7bc47d49af27b00770d5e52b3768d11ad0f7d79c' }}
       tempo_ref: "4b4069d07664c7be16980ebd35f0d9a283ffa9d3"
     secrets:
       gitops_token: ${{ secrets.GITOPS_TOKEN }}
