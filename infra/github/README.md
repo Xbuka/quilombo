@@ -116,3 +116,5 @@ so the owner can approve it. Owner-only setup:
 3. With the 1Password CLI signed in, store the key, which never goes into the OpenTofu state
    or a file on disk:
    `for r in lago quilombo chapeleira escarlate tempo capoeira paje .github; do op document get "boiuna.xbuka.github.author-app xbuka" --vault BOIUNA | gh secret set AUTHOR_APP_PRIVATE_KEY --repo "Xbuka/$r" --env agent-pr; done`
+
+A caller of `reusable-agent-pr.yml` needs `secrets: inherit`: without it the job gets an empty key.
