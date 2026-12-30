@@ -1,7 +1,7 @@
 # CI identities. A GitHub OIDC token is exchanged for a short-lived OCI session token
 # (UPST) that impersonates one service user, chosen by the `sub` claim. The exchange
-# also requires the OAuth client secret of a confidential application, which the owner
-# creates by hand.
+# also requires the client ID and secret of the confidential application below. The
+# secret is stored in this stack's state.
 #
 # `apply` and `records` rely on their GitHub environments being limited to `main`:
 # create those environments before the first run.
@@ -50,6 +50,23 @@ resource "oci_identity_domains_user" "ci" {
   }
 }
 
+# Client of the token exchange: client credentials only, no app roles.
+resource "oci_identity_domains_app" "ci" {
+  idcs_endpoint = var.identity_domain_url
+  schemas       = ["urn:ietf:params:scim:schemas:oracle:idcs:App"]
+  display_name  = "boiuna-github-actions"
+
+  based_on_template {
+    value = "CustomWebAppTemplateId"
+  }
+
+  active          = true
+  is_oauth_client = true
+  client_type     = "confidential"
+  allowed_grants  = ["client_credentials"]
+  attribute_sets  = ["all"]
+}
+
 # One trust per issuer: each rule maps one exact subject to one service user.
 resource "oci_identity_domains_identity_propagation_trust" "github" {
   idcs_endpoint = var.identity_domain_url
@@ -60,7 +77,7 @@ resource "oci_identity_domains_identity_propagation_trust" "github" {
 
   issuer              = "https://token.actions.githubusercontent.com"
   public_key_endpoint = "https://token.actions.githubusercontent.com/.well-known/jwks"
-  oauth_clients       = [var.ci_oauth_client_id]
+  oauth_clients       = [oci_identity_domains_app.ci.name]
   client_claim_name   = "aud"
   client_claim_values = [var.oidc_audience]
 

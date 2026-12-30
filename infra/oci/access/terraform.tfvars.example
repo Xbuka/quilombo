@@ -2,5 +2,4 @@
 tenancy_ocid              = "<tenancy-ocid>"
 compartment_ocid          = "<compartment-ocid>"
 identity_domain_url       = "<default-domain-url>"
-ci_oauth_client_id        = "<confidential-app-client-id>"
 github_repository_subject = "repo:<owner>@<owner-id>/<repo>@<repo-id>"

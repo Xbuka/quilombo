@@ -3,6 +3,12 @@ variable "region" {
   default = "sa-saopaulo-1"
 }
 
+variable "auth" {
+  description = "Provider authentication: ApiKey, or SecurityToken after `oci session authenticate`."
+  type        = string
+  default     = "SecurityToken"
+}
+
 variable "config_file_profile" {
   description = "Profile in ~/.oci/config used by the owner to apply this stack."
   type        = string
@@ -43,11 +49,6 @@ variable "mac_user_email" {
   type        = string
   default     = null
   sensitive   = true
-}
-
-variable "ci_oauth_client_id" {
-  description = "Client ID of the confidential application the owner creates for the token exchange. The client secret never enters this stack."
-  type        = string
 }
 
 variable "github_repository_subject" {

@@ -20,6 +20,7 @@ touch:
   - infra/oci/buckets.tf
   - infra/oci/access/mac.tf
   - infra/oci/access/ci.tf
+  - infra/oci/access/outputs.tf
   - infra/oci/access/variables.tf
   - infra/oci/access/versions.tf
   - infra/oci/access/terraform.tfvars.example

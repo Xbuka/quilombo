@@ -24,8 +24,9 @@ terraform {
   }
 }
 
-# Applied by the owner only, with their own API key profile.
+# Applied by the owner only, with their own OCI CLI session.
 provider "oci" {
   region              = var.region
+  auth                = var.auth
   config_file_profile = var.config_file_profile
 }

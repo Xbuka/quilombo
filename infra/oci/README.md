@@ -46,29 +46,63 @@ Archive, the OpenTofu state included. `raw` is therefore `Standard`: Archive wou
 no room, and would bring a restore of up to one hour and a 90-day minimum retention.
 The tier cannot be changed later. Nothing is deleted by age.
 
-## One-time setup (owner)
+## One-time setup (owner, all from the CLI)
 
-State credentials are the ones in `../github/README.md`. Keep every value out of chat
-and Git.
+Run in a local shell with `oci`, `tofu` and `gh`. Values stay in variables and pipes:
+never in chat or Git. State credentials are exported as in `../github/README.md`.
 
-1. In the Default identity domain, create a confidential application with only the
-   client credentials grant and no app roles. Keep its client ID and secret. A Free
-   domain allows two such custom applications.
-2. In `access/`, copy `terraform.tfvars.example`, fill it in (the repository IDs come
-   from `gh api repos/<owner>/<repo>`), then `tofu init`, `tofu plan -out=tfplan`,
-   review and `tofu apply tfplan`, with an administrator profile in `~/.oci/config`.
-3. Create the buckets by hand, once: in `infra/oci`, copy `terraform.tfvars.example`,
-   fill it in, then `tofu init`, `tofu plan -out=tfplan` and `tofu apply tfplan`.
-4. Lock the providers and commit both lock files:
-   `tofu providers lock -platform=linux_amd64 -platform=darwin_arm64` in `infra/oci`
-   and in `access/`. CI fails without it.
-5. Create the environments `oci` and `agent-backup`, each limited to the branch `main`.
-   Do this **before** step 7: an environment GitHub creates on first use has no limit.
-6. Add the repository secrets `OCI_TENANCY_OCID`, `OCI_COMPARTMENT_OCID`,
-   `OCI_NAMESPACE`, `OCI_IDENTITY_DOMAIN_URL` and `OCI_CI_CLIENT`
-   (`<client-id>:<client-secret>`). They are repository secrets because the pull
-   request plan needs them; the `apply` identity is protected by its environment.
-7. Set the repository variable `TOFU_OCI_ENABLED` to `true`.
+```bash
+R=Xbuka/quilombo
+oci session authenticate --region sa-saopaulo-1 --profile-name boiuna
+export OCI_CLI_PROFILE=boiuna OCI_CLI_AUTH=security_token
+export TF_VAR_auth=SecurityToken TF_VAR_config_file_profile=boiuna
+
+export TF_VAR_tenancy_ocid="$(awk -F= '/^\[boiuna\]/{p=1;next} /^\[/{p=0} p&&$1=="tenancy"{print $2}' ~/.oci/config)"
+export TF_VAR_compartment_ocid="$(oci iam compartment list -c "$TF_VAR_tenancy_ocid" --name boiuna --query 'data[0].id' --raw-output)"
+export TF_VAR_identity_domain_url="$(oci iam domain list -c "$TF_VAR_tenancy_ocid" --display-name Default --query 'data[0].url' --raw-output)"
+export TF_VAR_namespace="$(oci os ns get --query data --raw-output)"
+export TF_VAR_github_repository_subject="$(gh api repos/$R --jq '"repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"')"
+
+# 1. Identities, application and trust, then the buckets.
+(cd infra/oci/access && tofu init && tofu plan -out=tfplan && tofu apply tfplan)
+(cd infra/oci && tofu init && tofu plan -out=tfplan && tofu apply tfplan)
+
+# 2. Lock the providers. Commit both lock files; CI fails without them.
+for d in infra/oci infra/oci/access; do
+  (cd $d && tofu providers lock -platform=linux_amd64 -platform=darwin_arm64)
+done
+
+# 3. Environments limited to main. Before step 5: GitHub creates a missing one unprotected.
+for e in oci agent-backup; do
+  gh api -X PUT repos/$R/environments/$e -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+  gh api -X POST repos/$R/environments/$e/deployment-branch-policies -f name=main -f type=branch
+done
+
+# 4. Secrets. Repository level, because the pull request plan needs them.
+printf %s "$TF_VAR_tenancy_ocid" | gh secret set OCI_TENANCY_OCID -R $R
+printf %s "$TF_VAR_compartment_ocid" | gh secret set OCI_COMPARTMENT_OCID -R $R
+printf %s "$TF_VAR_namespace" | gh secret set OCI_NAMESPACE -R $R
+printf %s "$TF_VAR_identity_domain_url" | gh secret set OCI_IDENTITY_DOMAIN_URL -R $R
+(cd infra/oci/access && tofu output -raw ci_oauth_client) | gh secret set OCI_CI_CLIENT -R $R
+
+# 5. Turn plan and apply on.
+gh variable set TOFU_OCI_ENABLED -R $R -b true
+oci session terminate --profile boiuna
+```
+
+Read both plans before applying. A Free identity domain allows two custom
+applications; this stack uses one. The GitHub `sub` format was not exercised: if the
+first login is refused, compare the trust rules with the claim of a real token.
+
+## Where the client secret is kept
+
+In the state of `access/` (`boiuna-tfstate`, key `oci-agent-backup-access/`), in clear
+text, and in old versions of that object. The bucket is private and versioned. It is
+not private from this repository's jobs: the state key pair, a repository secret,
+reads the whole bucket. The pull request plan is given the client secret anyway, and
+the secret alone opens no data, because the exchange also needs a GitHub token whose
+`sub` matches a trust rule. To rotate it, regenerate it in the application, apply
+`access/` again and repeat the last secret command.
 
 ## What differs from `infra/gcp`, and why
 
