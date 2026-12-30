@@ -22,7 +22,7 @@ on:
         description: Pinned Xbuka/tempo SHA or tag
         type: string
         required: false
-        default: "703d72f56580f7b2ee16fee61c8a405119ece291"
+        default: "515b2f9748476ebac45922e35a377f5307fb1a19"
 
 permissions:
   contents: read
