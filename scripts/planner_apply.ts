@@ -11,12 +11,10 @@ import { parseQuestions, type Result } from "./planner_answers";
 
 // Small enough to travel between jobs in an environment variable.
 export const MAX_BYTES = 85_000;
-const SPEC_FIXED = ["id", "repo", "milestone", "delivery", "risk_class", "owner_only"];
-const RESEARCH = /^docs\/research\/(?!README\.md$)[a-z0-9][a-z0-9-]*\.md$/;
+const RESEARCH = /^docs\/research\/(?!readme\.md$)[a-z0-9][a-z0-9-]*\.md$/;
 
 export interface Context {
   adr_path: string;
-  spec_path: string | null;
   answers: Extract<Result, { accepted: unknown }>;
   comment_url: string;
 }
@@ -26,21 +24,8 @@ export interface File {
   content: string;
 }
 
-const frontmatter = (text: string) => text.match(/^---\n[\s\S]*?\n---/)?.[0] ?? "";
-
-function specErrors(old: string, next: string): string[] {
-  try {
-    const was = (Bun.YAML.parse(old) ?? {}) as Record<string, unknown>;
-    const now = (Bun.YAML.parse(next) ?? {}) as Record<string, unknown>;
-    const errors = SPEC_FIXED.filter((k) => JSON.stringify(was[k]) !== JSON.stringify(now[k])).map((k) => `spec ${k} changed`);
-    for (const k of SPEC_FIXED) {
-      if ((next.match(new RegExp(`^\\s*["']?${k}["']?\\s*:`, "gm")) ?? []).length > 1) errors.push(`spec ${k} appears twice`);
-    }
-    return errors;
-  } catch {
-    return ["spec is not valid YAML"];
-  }
-}
+// The closing mark must be a whole line, or text appended to it would escape the comparison.
+const frontmatter = (text: string) => text.match(/^---\n[\s\S]*?\n---(?=\n|$)/)?.[0] ?? "";
 
 /** True when the path or any parent inside the checkout is a symbolic link. */
 function linked(dir: string, path: string): boolean {
@@ -67,7 +52,8 @@ export function check(dir: string, context: Context, files: File[]): string[] {
   if (files.reduce((n, f) => n + Buffer.byteLength(f.content), 0) > MAX_BYTES) errors.push("proposal too large");
 
   for (const { path, content } of files) {
-    const allowed = path === context.adr_path || path === context.spec_path || RESEARCH.test(path);
+    // Specs are never written by the automation: approval and risk live there.
+    const allowed = path === context.adr_path || RESEARCH.test(path);
     if (!allowed) {
       errors.push(`path not allowed: ${path.slice(0, 80)}`);
       continue;
@@ -80,7 +66,6 @@ export function check(dir: string, context: Context, files: File[]): string[] {
     const full = join(dir, path);
     const old = existsSync(full) ? readFileSync(full, "utf8") : "";
     if (path === context.adr_path) errors.push(...checkAdr(old, content, context.answers));
-    if (path === context.spec_path) errors.push(...specErrors(old, content));
   }
   return errors;
 }
@@ -91,6 +76,7 @@ function checkAdr(old: string, next: string, answers: Context["answers"]): strin
   const before = parseQuestions(old);
   const after = parseQuestions(next);
   errors.push(...after.errors);
+  if (next.includes("\r")) errors.push("carriage return in the ADR");
   const accepted = new Set(answers.accepted.map((a) => a.n));
   const unclear = new Set(answers.unclear.map((u) => u.n));
   const highest = Math.max(0, ...before.questions.map((q) => q.n));
@@ -137,21 +123,29 @@ function kept(was: string, now: string): boolean {
 /** The `Answer:` line comes from the owner's comment, never from the model. */
 export function recordAnswers(adr: string, context: Context): string {
   let current: number | null = null;
+  let dropping = false;
   return adr
     .split("\n")
     .flatMap((line) => {
       const heading = line.match(/^### Q(\d+)\./);
       if (heading) current = Number(heading[1]);
-      else if (/^## /.test(line)) current = null;
+      else if (/^#{1,3} /.test(line)) current = null;
       const answer = context.answers.accepted.find((a) => a.n === current);
       if (!answer) return [line];
-      if (/^Answer:/.test(line)) return [];
+      if (/^Answer:/.test(line)) {
+        dropping = true;
+        return [];
+      }
+      // The rest of the model's answer paragraph goes too.
+      if (dropping && line.trim() && !/^(#|- |Status:|Recommendation:)/.test(line)) return [];
+      dropping = false;
       if (!/^Status:\s*answered\s*$/.test(line)) return [line];
       const value = answer.value.replace(/\s+/g, " ").replace(/[`<>\[\]]/g, "");
       const how = answer.kind === "recommendation" ? " (the recommendation)" : "";
-      return [line, `Answer: ${value}${how}. [Comment](${context.comment_url})`];
+      return [line, `Answer: ${value}${how}. [Comment](${context.comment_url})`, ""];
     })
-    .join("\n");
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n");
 }
 
 export function apply(dir: string, context: Context, files: File[]): string[] {
