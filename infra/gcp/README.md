@@ -56,7 +56,7 @@ gcloud billing budgets list --billing-account "$B"
 ## Validate on pull requests, apply on merge
 
 `.github/workflows/tofu-gcp.yml` (flow in `reusable-tofu.yml`, shared with `infra/oci`) uses two keyless accounts, declared in `access/`:
-`ec2-test-plan` (read-only) and `ec2-test-apply` (pushes to `main` of this
+`ec2-test-plan` (read-only; no job of this stack plans with it now) and `ec2-test-apply` (pushes to `main` of this
 workflow only). If the plan deletes or replaces anything, the apply waits for the owner in the `destroy-approval` environment.
 
 **CI cannot apply these; run them by hand:** budget changes, the Workload Identity pool
