@@ -65,6 +65,19 @@
       "minimumReleaseAge": null
     },
     {
+      "description": "A major from 20 to 29 with a month-like minor may be a calendar version",
+      "matchCurrentVersion": "/^v?2[0-9]\\.([0-9]|1[0-2])\\./",
+      "labels": ["dependencies", "needs-owner"],
+      "groupName": null
+    },
+    {
+      "description": "A new minor of a language runtime can break",
+      "matchUpdateTypes": ["minor"],
+      "matchDepNames": ["python", "node", "bun", "rust", "elixir", "erlang"],
+      "labels": ["dependencies", "needs-owner"],
+      "groupName": null
+    },
+    {
       "description": "Runtime constraints are not dependencies to pin",
       "matchDepTypes": ["required_version", "requires-python", "engines"],
       "enabled": false

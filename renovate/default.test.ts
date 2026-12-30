@@ -25,6 +25,13 @@ describe("shared Renovate preset", () => {
     expect(isSmall("minor", "2026.4.22")).toBe(false);
   });
 
+  test("sends calendar versions and runtime minors to the owner", () => {
+    const calver = rules.find((r) => r.matchCurrentVersion?.startsWith("/^v?2[0-9]"))!;
+    expect(new RegExp(calver.matchCurrentVersion!.slice(1, -1)).test("25.1.0")).toBe(true);
+    expect(calver.labels).toContain("needs-owner");
+    expect(rules.find((r) => "matchDepNames" in r)!.labels).toContain("needs-owner");
+  });
+
   test("keeps the 7 day wait, skipped only by security fixes", () => {
     expect(preset.minimumReleaseAge).toBe("7 days");
     expect(preset.vulnerabilityAlerts.minimumReleaseAge).toBeNull();
