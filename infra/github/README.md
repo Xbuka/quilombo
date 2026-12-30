@@ -1,7 +1,8 @@
 # GitHub Org-as-Code (`Xbuka` / Boiuna)
 
 Declarative OpenTofu configuration managing all eight public Boiuna repositories,
-`main` branch rulesets, and Plane 2 lease/executor labels.
+`main` branch rulesets, Plane 2 lease/executor labels, fork pull request workflow
+approval, and who may open pull requests.
 
 > **Owner-only boundary:** `tofu apply` requires org admin credentials and explicit owner
 > approval. Never commit `.tfstate`, private keys, tokens, or `.tfvars` with secrets.
@@ -49,6 +50,20 @@ in `sa-saopaulo-1`:
   export GITHUB_TOKEN="$(gh auth token)"
   ```
 
+## Settings the GitHub provider does not cover
+
+`contribution.tf` declares two repository settings against the REST API with
+`Mastercard/restapi` (pinned to 3.0.1), because `integrations/github` 6.13.0 has no
+argument for them: fork pull request workflow approval (`all_external_contributors`) and
+pull request creation (`collaborators_only`). Changing either by hand shows up as drift
+and the next apply puts it back.
+
+- Every destroy method is `GET`: a `DELETE` on a repository path would delete the repository.
+- `repository_read_fields.json` lists the fields of the repository answer that are not
+  compared. If GitHub adds a field, the plan shows an update that only re-sends the policy;
+  add the field to the list.
+- Local runs need `export REST_API_BEARER="$(gh auth token)"` next to `GITHUB_TOKEN`.
+
 ## Workflow
 
 ```bash
@@ -81,9 +96,9 @@ tofu apply
 
 ## Notes
 
-- **Apply guard:** automated CI `tofu apply` on `main` stays gated behind repo variable
-  `TOFU_APPLY_ENABLED=true` until the initial imports and first owner-approved apply are
-  in place.
+- **CI flow:** `tofu.yml` calls `reusable-tofu.yml`: plan on pull requests, and apply on
+  merge to `main` only while the repository variable `TOFU_APPLY_ENABLED` is `true`. A plan
+  that deletes or replaces anything is refused and has to be applied by hand.
 - **Supply-chain hardening:** all external GitHub Actions across `Xbuka/quilombo` are pinned to full commit SHAs (Node 24 runtimes), and org-wide **Immutable Releases** (`enforced_repositories: all`) lock every published SemVer tag and release asset using the draft → upload → publish flow in `scripts/milestone_release.ts`.
 - `prevent_destroy = true` protects every repository from accidental deletion.
 - Public repos retain free GitHub-hosted Actions minutes and rulesets on the Free plan.

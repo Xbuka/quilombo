@@ -23,6 +23,7 @@ export interface PrFile {
 }
 export interface Comment {
   body: string | null;
+  user?: { login?: string } | null;
 }
 export interface Artifact {
   name: string;
@@ -52,6 +53,32 @@ export function reviewedHead(head: string, comments: Comment[]): boolean {
     return RUBRIC_HEADER.test(body) && sha !== undefined && head.startsWith(sha);
   });
 }
+
+const TRUSTED_BOTS = new Set(["claude[bot]"]);
+
+/**
+ * The rubric reviews of `head` written by someone who can push. `author_association` is not
+ * used: the workflow token sees a private organization member as an outsider.
+ */
+export async function trustedReviews<T extends Comment>(
+  head: string,
+  comments: T[],
+  canPush: (login: string) => Promise<boolean>,
+): Promise<T[]> {
+  const known = new Map<string, boolean>();
+  const trusted: T[] = [];
+  for (const c of comments.filter((c) => reviewedHead(head, [c]))) {
+    const login = c.user?.login ?? "";
+    if (TRUSTED_BOTS.has(login)) trusted.push(c);
+    else if (/^[\w-]+$/.test(login)) {
+      if (!known.has(login)) known.set(login, await canPush(login));
+      if (known.get(login)) trusted.push(c);
+    }
+  }
+  return trusted;
+}
+
+export const hasWrite = (permission: unknown): boolean => permission === "admin" || permission === "write";
 
 export function isArtifactManagedBranch(ref: string): boolean {
   return ref.startsWith("spec/") || ref.startsWith("feat/");
@@ -105,14 +132,16 @@ function api(repo: string, token: string): Fetch {
     const res = await fetch(`${base}/repos/${repo}/${path}`, {
       headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" },
     });
-    if (!res.ok) throw new Error(`GET ${path}: HTTP ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`GET ${path}: HTTP ${res.status}`), { status: res.status });
     return res.json();
   };
 }
 
 function fixture(dir: string): Fetch {
   const file = (path: string) =>
-    path.includes("/files")
+    path.startsWith("collaborators/")
+      ? "permission"
+      : path.includes("/files")
       ? "files"
       : path.includes("/comments")
         ? "comments"
@@ -141,7 +170,17 @@ export async function check(get: Fetch, n: number): Promise<{ sha: string; resul
   const comments = await pages<Comment>(get, `issues/${n}/comments`);
   const artifacts = await pages<Artifact>(get, `pulls/${n}/artifacts?commit_oid=all`);
   const commits = await pages<Commit>(get, `pulls/${n}/commits`);
-  return { sha: pr.head.sha, result: evaluate({ ...pr, files }, comments, artifacts, commits) };
+  // A 404 means no access. Any other failure stops the run, so a real review is never dropped.
+  const canPush = async (login: string) => {
+    try {
+      return hasWrite(((await get(`collaborators/${login}/permission`)) as { permission?: string }).permission);
+    } catch (err) {
+      if ((err as { status?: number }).status === 404) return false;
+      throw err;
+    }
+  };
+  const reviews = await trustedReviews(pr.head.sha, comments, canPush);
+  return { sha: pr.head.sha, result: evaluate({ ...pr, files }, reviews, artifacts, commits) };
 }
 
 async function main(argv: string[]): Promise<number> {
