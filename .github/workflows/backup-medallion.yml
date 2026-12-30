@@ -40,7 +40,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Xbuka/tempo
-          ref: main
+          # Xbuka/tempo#60, read before it got the keys; move it by pull request.
+          ref: f86878f01b882505cfe91bacde654e37978eb9b2
           path: tempo
           persist-credentials: false
       - name: Setup mise

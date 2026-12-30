@@ -10,7 +10,6 @@ and runs the Medallion over it (`LAG-ADR-011` phase 4). It is off until the owne
 3. Set the repository variable `BACKUP_MEDALLION_ENABLED` to `true`, after the daily
    send is on. Then run the workflow once by hand.
 
-Before step 3, the workflow's `tempo` checkout should be pinned to a commit: it now follows
-`main`, and that code runs with the keys.
+The workflow runs `tempo` at a pinned commit, because that code runs with the keys.
 
 `quarantine.txt` lists what the owner accepted, so that the run can be green again.
