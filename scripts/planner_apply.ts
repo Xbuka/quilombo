@@ -65,7 +65,10 @@ export function check(dir: string, context: Context, files: File[]): string[] {
     if (/sk-ant-[A-Za-z0-9_-]{8}/.test(content)) errors.push(`credential in ${path}`);
     const full = join(dir, path);
     const old = existsSync(full) ? readFileSync(full, "utf8") : "";
-    if (path === context.adr_path) errors.push(...checkAdr(old, content, context.answers));
+    if (path === context.adr_path) {
+      if (!old) errors.push("the ADR is not in the checkout");
+      errors.push(...checkAdr(old, content, context.answers));
+    }
   }
   return errors;
 }
@@ -142,10 +145,9 @@ export function recordAnswers(adr: string, context: Context): string {
       if (!/^Status:\s*answered\s*$/.test(line)) return [line];
       const value = answer.value.replace(/\s+/g, " ").replace(/[`<>\[\]]/g, "");
       const how = answer.kind === "recommendation" ? " (the recommendation)" : "";
-      return [line, `Answer: ${value}${how}. [Comment](${context.comment_url})`, ""];
+      return [line, `Answer: ${value}${how}. [Comment](${context.comment_url})`];
     })
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n");
+    .join("\n");
 }
 
 export function apply(dir: string, context: Context, files: File[]): string[] {

@@ -156,6 +156,10 @@ jobs:
     outputs:
       proposed: ${{ steps.run.outputs.proposed }}
     steps:
+      - name: Require the planner app before spending quota
+        env:
+          APP: ${{ inputs.app_client_id }}
+        run: '[ -n "$APP" ]'
       - name: Install Claude Code
         env:
           VERSION: ${{ inputs.claude_version }}
@@ -197,13 +201,6 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - name: Token of the planner app
-        id: app
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ inputs.app_client_id }}
-          private-key: ${{ secrets.PLANNER_APP_PRIVATE_KEY }}
-          permission-contents: write
       - name: Checkout the planner scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -222,14 +219,14 @@ jobs:
         with:
           working_directory: quilombo
           install_args: bun gitleaks
-      - name: Check, scan and commit
+      - name: Check and scan
+        id: scan
         shell: bash
         env:
           CONTEXT: ${{ needs.collect.outputs.context }}
           PROPOSED: ${{ needs.model.outputs.proposed }}
           BRANCH: ${{ needs.collect.outputs.branch }}
           SHA: ${{ needs.collect.outputs.sha }}
-          APP_TOKEN: ${{ steps.app.outputs.token }}
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.issue.number }}
         run: |
@@ -239,6 +236,7 @@ jobs:
           mise x bun@1.5.0 -- bun quilombo/scripts/planner_apply.ts --dir head --context context.json --proposed proposed.json
           git -C head add -A
           if git -C head diff --cached --quiet; then exit 0; fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
           # Scan copies in a clean folder, so no file of the pull request can switch the scan off.
           mkdir scan
           git -C head diff --cached --name-only | while read -r file; do
@@ -247,6 +245,25 @@ jobs:
           done
           (cd quilombo && mise x -- gitleaks detect --no-git --ignore-gitleaks-allow \
             --config .gitleaks.toml --source ../scan --no-banner --redact)
+      - name: Token of the planner app
+        id: app
+        if: steps.scan.outputs.changed == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ inputs.app_client_id }}
+          private-key: ${{ secrets.PLANNER_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Commit and publish the open questions
+        if: steps.scan.outputs.changed == 'true'
+        shell: bash
+        env:
+          BRANCH: ${{ needs.collect.outputs.branch }}
+          SHA: ${{ needs.collect.outputs.sha }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
           if [ "$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq '.state + " " + .head.sha')" != "open ${SHA}" ]; then
             echo "::error::The pull request moved or closed; answer again."
             exit 1
