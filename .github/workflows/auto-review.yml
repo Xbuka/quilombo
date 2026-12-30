@@ -1,7 +1,8 @@
 name: auto-review
 
-# Runs from `main` (pull_request_target), so a PR cannot edit its own reviewer. Nothing runs
-# until the repository variable AUTO_REVIEW_ENABLED is `true`, set once the Mac runner is up.
+# Runs from `main` (pull_request_target), so a PR cannot edit its own reviewer. The review
+# needs the `agy-judge` runner on the owner's Mac: while it is offline the run waits. The
+# review is advisory and `auto-review` is not a required check.
 
 on:
   pull_request_target:
@@ -21,7 +22,7 @@ jobs:
   auto-review:
     # An edit matters only when it changes the base branch.
     if: >-
-      vars.AUTO_REVIEW_ENABLED == 'true' && !github.event.pull_request.draft &&
+      !github.event.pull_request.draft &&
       (github.event.action != 'edited' || github.event.changes.base != null)
     uses: ./.github/workflows/reusable-auto-review.yml
     secrets:
