@@ -1,6 +1,8 @@
 resource "github_repository_ruleset" "main" {
   for_each = var.repos
 
+  depends_on = [github_repository_file.notice]
+
   name        = "protect-main"
   repository  = github_repository.boiuna[each.key].name
   target      = "branch"
