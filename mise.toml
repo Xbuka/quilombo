@@ -5,7 +5,12 @@
 bun = "1.5.0"
 actionlint = "1.7.12"
 gitleaks = "8.28.0"
+lefthook = "2.3.3"
 age = "1.3.1"
+
+# `mise install` after cloning also installs the Git hooks (docs/secrets.md).
+[hooks]
+postinstall = "lefthook install"
 
 [tasks.test]
 description = "Run ADLC validator unit and negative fail-closed tests"
@@ -21,7 +26,7 @@ run = "actionlint .github/workflows/*.yml"
 
 [tasks.secret-scan]
 description = "Scan repository working tree for secrets with gitleaks"
-run = "gitleaks detect --no-git --source ."
+run = "lefthook run secret-scan"
 
 [tasks.release-dry-run]
 description = "Build dry-run alpha milestone release bundle and SHA256SUMS without tagging or pushing"

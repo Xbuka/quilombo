@@ -46,7 +46,7 @@ permissions:
 
 jobs:
   validate:
-    name: tofu-${{ inputs.name }}-validate
+    name: validate
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -132,7 +132,7 @@ jobs:
           summary
 
   apply:
-    name: tofu-${{ inputs.name }}-apply
+    name: apply
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.enabled && inputs.apply
     runs-on: ubuntu-latest
     timeout-minutes: 15

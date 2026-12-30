@@ -1,4 +1,4 @@
-name: opentofu-gcp
+name: tofu
 
 # Google Cloud stack (infra/gcp/access is owner-only). Flow: reusable-tofu.yml. Plan and apply stay off until the variable
 # TOFU_GCP_ENABLED is true.
@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   tofu:
-    name: tofu-gcp
+    name: gcp
     permissions:
       contents: read
       id-token: write

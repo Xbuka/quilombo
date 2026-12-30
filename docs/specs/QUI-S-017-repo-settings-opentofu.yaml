@@ -1,0 +1,46 @@
+schema_version: spec/1
+id: QUI-S-017
+repo: quilombo
+app: infra
+milestone: QUI-M-V1.0
+title: Declare repository security and contribution settings in OpenTofu
+why: Settings set by hand drift without notice. The public repositories need fork workflow approval, restricted pull request creation, secret scanning and push protection kept by code.
+delivery: implemented-unverified
+risk_class: high
+owner_only: true
+depends_on:
+  - QUI-S-001
+in_scope:
+  - Fork pull request workflow approval and pull request creation policy through Mastercard/restapi, pinned
+  - Secret scanning and push protection on the eight repositories
+  - Apply on merge through the shared OpenTofu flow, refusing deletions
+out_of_scope:
+  - Organization settings, Actions permissions, environments, variables and secrets
+  - Reading or copying secret scanning alert values
+anchors:
+  - path: infra/github/contribution.tf
+    symbol: restapi_object.fork_pr_approval
+    kind: file_new
+  - path: infra/github/repos.tf
+    symbol: github_repository.boiuna
+    kind: section
+verify_layers:
+  - contract
+  - security
+  - ci
+acs:
+  - id: AC-1
+    layer: ci
+    statement: The plan changes these settings without deleting or replacing anything
+    oracle: plan summary has zero resources to destroy
+    recipe: read the plan annotation on the pull request
+    threshold: "0 to destroy"
+  - id: AC-2
+    layer: security
+    statement: After the apply the eight repositories hold the declared values
+    oracle: repository answers show the values and the next plan shows no changes
+    recipe: dispatch the opentofu workflow and read each repository
+    threshold: "8 of 8, no changes"
+tasks:
+  - QUI-T-017-01
+updated: "2026-12-30"
