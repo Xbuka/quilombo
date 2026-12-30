@@ -2,10 +2,11 @@ name: Reusable Auto Review
 
 # Reviews a pull request with tempo/saci and the Antigravity CLI (agy) signed in on the
 # owner's Mac runner, against lago's REVIEW.md, and publishes the `auto-review` status.
-# Same pattern as reusable-proposal-judge.yml (LAG-ADR-014). Call it from
-# `pull_request_target`: the workflow then comes from the base branch, so a PR cannot edit
-# its own reviewer. The PR is never checked out or executed: a hosted job fetches its text,
-# and only that text reaches the Mac. Fork PRs never do.
+# Same pattern as reusable-proposal-judge.yml (LAG-ADR-014). Call it from `workflow_run`
+# with `head_sha`: the workflow then comes from the default branch, so a PR cannot edit its
+# own reviewer. (GitHub blocks `pull_request_target` by default in public repositories.)
+# The PR is never checked out or executed: a hosted job fetches its text, and only that
+# text reaches the Mac. Fork PRs never do.
 # One comment per pull request, replaced on every run; only an approval carries the rubric
 # header. It is posted by the reviewer's own GitHub App when variable
 # REVIEWER_APP_CLIENT_ID and secret REVIEWER_APP_PRIVATE_KEY exist. The artifact gate does
@@ -14,6 +15,10 @@ name: Reusable Auto Review
 on:
   workflow_call:
     inputs:
+      head_sha:
+        description: Commit to review; its open pull request is looked up
+        type: string
+        required: true
       model:
         description: agy model slug, or `default` for the one set on the Mac
         type: string
@@ -40,7 +45,6 @@ permissions:
 jobs:
   collect:
     name: collect
-    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -49,10 +53,10 @@ jobs:
       statuses: write
     outputs:
       bundle: ${{ steps.fetch.outputs.bundle }}
+      pr: ${{ steps.find.outputs.pr }}
     env:
       GH_TOKEN: ${{ github.token }}
-      PR: ${{ github.event.pull_request.number }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      HEAD_SHA: ${{ inputs.head_sha }}
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
@@ -60,6 +64,23 @@ jobs:
         run: |
           gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" -f state=pending \
             -f context=auto-review -f description="Reviewing" -f target_url="$RUN_URL" >/dev/null
+
+      - name: Find the pull request
+        id: find
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only an open pull request of this repository into the default branch: against
+          # another base the diff can hide what a later retarget would merge.
+          PR="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/pulls?per_page=100" |
+            jq -r --arg sha "$HEAD_SHA" --arg base "$DEFAULT_BRANCH" --arg repo "$GITHUB_REPOSITORY" \
+              '[.[] | select(.state == "open" and .head.sha == $sha and .base.ref == $base and .head.repo.full_name == $repo)][0].number // empty')"
+          if [ -z "$PR" ]; then
+            echo "::error::No open pull request of this repository into the default branch has this head."
+            exit 1
+          fi
+          echo "pr=${PR}" >> "$GITHUB_OUTPUT"
+          echo "PR=${PR}" >> "$GITHUB_ENV"
 
       - name: Withdraw the earlier review
         shell: bash
@@ -80,12 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir bundle
-          # Against another base the diff can hide what a later retarget would merge.
           gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" > pr.json
-          if [ "$(jq -r .base.ref pr.json)" != "$DEFAULT_BRANCH" ]; then
-            echo "::error::Only pull requests into the default branch are reviewed."
-            exit 1
-          fi
           jq '{title, body}' pr.json > bundle/pull.json
           gh api -H "Accept: application/vnd.github.raw+json" repos/Xbuka/lago/contents/REVIEW.md > bundle/policy.md
           gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/files?per_page=100" \
@@ -142,7 +158,7 @@ jobs:
         env:
           BUNDLE: ${{ needs.collect.outputs.bundle }}
           MODEL: ${{ inputs.model }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ inputs.head_sha }}
         run: |
           set -euo pipefail
           export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin"
@@ -181,7 +197,7 @@ jobs:
   report:
     name: report
     needs: [collect, review]
-    if: always() && github.event.pull_request.head.repo.full_name == github.repository
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -189,8 +205,8 @@ jobs:
       pull-requests: write
       statuses: write
     env:
-      PR: ${{ github.event.pull_request.number }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR: ${{ needs.collect.outputs.pr }}
+      HEAD_SHA: ${{ inputs.head_sha }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       COMMENT: ${{ needs.review.outputs.comment }}
       APPROVED: ${{ needs.review.outputs.approved }}
@@ -208,13 +224,13 @@ jobs:
           permission-pull-requests: write
 
       - name: Ask for the owner
-        if: always() && env.NEEDS_OWNER == 'true'
+        if: always() && env.PR != '' && env.NEEDS_OWNER == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/labels" -f 'labels[]=needs-owner' >/dev/null
 
       - name: Publish the review
-        if: always()
+        if: always() && env.PR != ''
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
