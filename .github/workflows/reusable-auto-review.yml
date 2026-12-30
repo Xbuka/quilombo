@@ -9,8 +9,8 @@ name: Reusable Auto Review
 # text reaches the Mac. Fork PRs never do.
 # One comment per pull request, replaced on every run; only an approval carries the rubric
 # header. It is posted by the reviewer's own GitHub App when variable
-# REVIEWER_APP_CLIENT_ID and secret REVIEWER_APP_PRIVATE_KEY exist. The artifact gate does
-# not trust that app yet (LAG-T-012-03), so for now the review is advisory.
+# REVIEWER_APP_CLIENT_ID and secret REVIEWER_APP_PRIVATE_KEY exist. The artifact gate trusts
+# that app, `boiuna-reviewer`; without it the review does not count.
 
 on:
   workflow_call:

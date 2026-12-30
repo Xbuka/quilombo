@@ -114,6 +114,19 @@ describe("pr_artifacts Option A fail-closed rules", () => {
     });
   });
 
+  test("Questions belongs to the pull request: no SHA needed and no commit_oid", async () => {
+    const file = makeFixture("questions.md", "# Open questions\n");
+    const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+    const api: Api = async (method, path, body) => {
+      calls.push({ method, path, body });
+      return { status: 201, headers: {}, json: { id: 1 } };
+    };
+    await publish(api, async () => {}, { repo: "Xbuka/lago", pr: 2, sha: null, name: "Questions", file, scanLeaks: () => [] });
+    expect(calls).toEqual([
+      { method: "PUT", path: "repos/Xbuka/lago/pulls/2/artifacts/Questions", body: { body: "# Open questions\n", type: "generic" } },
+    ]);
+  });
+
   test("deleteArtifact calls encoded DELETE endpoint and rejects invalid inputs", async () => {
     const calls: Array<{ method: string; path: string }> = [];
     const api: Api = async (method, path) => {
