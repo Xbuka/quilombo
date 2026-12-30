@@ -9,7 +9,7 @@ export interface DeployRequest {
 export interface DeployAdapter {
   readonly name: string;
   /** Replaces whatever is running for this service and returns its base URL. */
-  deploy(request: DeployRequest): Promise<{ url: string }>;
+  deploy(request: DeployRequest): Promise<{ url: string; headers?: Record<string, string> }>;
   down(service: string): Promise<void>;
 }
 

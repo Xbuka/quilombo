@@ -42,12 +42,19 @@ export function startCollector(hostname = process.platform === "linux" ? "0.0.0.
 }
 
 /** Passes only when the service is healthy, reports the expected version and its span arrived. */
-export async function smoke(url: string, version: string, collector: Collector, attempts = 40, delayMs = 250): Promise<Smoke> {
+export async function smoke(
+  url: string,
+  version: string,
+  collector: Collector,
+  attempts = 40,
+  delayMs = 250,
+  headers: Record<string, string> = {},
+): Promise<Smoke> {
   let last: Smoke = { status: 503, passed: false, traceId: "" };
   for (let i = 0; i < attempts; i += 1) {
     try {
-      const health = await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(3000) });
-      const info = (await (await fetch(`${url}/version`, { signal: AbortSignal.timeout(3000) })).json()) as { version?: string };
+      const health = await fetch(`${url}/healthz`, { headers, signal: AbortSignal.timeout(3000) });
+      const info = (await (await fetch(`${url}/version`, { headers, signal: AbortSignal.timeout(3000) })).json()) as { version?: string };
       const traceId = health.headers.get("x-trace-id") ?? "";
       last = { status: health.status, traceId, passed: health.ok && info.version === version && collector.received(traceId) };
       if (last.passed) return last;
@@ -80,8 +87,8 @@ export async function rehearse(options: {
   const { service, primary, swap, previous, current, collector, attempts } = options;
   const env = { OTEL_EXPORTER_OTLP_ENDPOINT: collector.endpoint };
   const release = async (adapter: DeployAdapter, target: Release): Promise<Smoke> => {
-    const { url } = await adapter.deploy({ service, image: target.image, env });
-    return smoke(url, target.version, collector, attempts);
+    const { url, headers } = await adapter.deploy({ service, image: target.image, env });
+    return smoke(url, target.version, collector, attempts, undefined, headers);
   };
   if (previous.digest === current.digest) throw new Error("rehearse: previous and current images must differ");
   try {

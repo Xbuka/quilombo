@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { cloudRunAdapter } from "./deploy/adapters/cloudrun";
 import { composeAdapter } from "./deploy/adapters/compose";
 import { dockerAdapter } from "./deploy/adapters/docker";
 import { loopbackUrl, type DeployAdapter, type Runner } from "./deploy/port";
@@ -99,6 +100,55 @@ describe("deploy port", () => {
     }
     expect(commands.flat()).toContain("127.0.0.1::8080");
     expect(() => loopbackUrl("")).toThrow();
+  });
+});
+
+describe("cloud run adapter", () => {
+  const image = `ghcr.io/xbuka/ec2-sample@sha256:${"a".repeat(64)}`;
+  const options = { project: "p", region: "us-central1", runtimeServiceAccount: "run@p" };
+  const gcloud = (services: unknown[]) => {
+    const commands: string[][] = [];
+    const exec: Runner = (cmd) => {
+      commands.push(cmd);
+      return cmd[3] === "list" ? JSON.stringify(services) : "https://sample.example.test";
+    };
+    return { commands, exec };
+  };
+  const ours = [{ metadata: { labels: { "ec2-test": "true" } } }];
+
+  test("deploys a private, labelled, capped service pinned by digest", async () => {
+    const { commands, exec } = gcloud([]);
+    const adapter = cloudRunAdapter({ ...options, authorize: (url) => ({ authorization: url }) }, exec);
+    const result = await adapter.deploy({ service: "s", image, env: { A: "1,2" } });
+    expect(result).toEqual({ url: "https://sample.example.test", headers: { authorization: "https://sample.example.test" } });
+    const deploy = commands.at(-1)!;
+    expect(deploy).toContain("ec2-test=true");
+    expect(deploy).toContain("--set-env-vars=^##^A=1,2");
+    expect(deploy.join(" ")).toContain("--max-instances 1");
+    expect(deploy.join(" ")).not.toContain("allow-unauthenticated");
+  });
+
+  test("refuses a tag, so a rollback always names a digest", async () => {
+    const { commands, exec } = gcloud([]);
+    await expect(cloudRunAdapter(options, exec).deploy({ service: "s", image: "app:1", env: {} })).rejects.toThrow("digest");
+    expect(commands).toHaveLength(0);
+  });
+
+  test("never touches a service without the test label", async () => {
+    const { commands, exec } = gcloud([{ metadata: { labels: {} } }]);
+    const adapter = cloudRunAdapter(options, exec);
+    await expect(adapter.deploy({ service: "s", image, env: {} })).rejects.toThrow("refusing");
+    await expect(adapter.down("s")).rejects.toThrow("refusing");
+    expect(commands.every((cmd) => cmd[3] === "list")).toBe(true);
+  });
+
+  test("down deletes only a service that exists", async () => {
+    const absent = gcloud([]);
+    await cloudRunAdapter(options, absent.exec).down("s");
+    expect(absent.commands).toHaveLength(1);
+    const present = gcloud(ours);
+    await cloudRunAdapter(options, present.exec).down("s");
+    expect(present.commands.at(-1)).toContain("delete");
   });
 });
 
