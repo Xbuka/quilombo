@@ -24,7 +24,7 @@ on:
         description: Pinned Xbuka/tempo SHA or tag
         type: string
         required: false
-        default: "12d683f1d1cb71bb5cd34026709d638f18dc4437"
+        default: "86b986e8d510d8a6df5c98830d901c4cced79a54"
       runner_labels:
         description: JSON array of labels of the runner where agy is signed in
         type: string
@@ -51,6 +51,8 @@ jobs:
       PR: ${{ github.event.pull_request.number }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Mark the status pending
@@ -67,6 +69,11 @@ jobs:
           set -euo pipefail
           if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
             echo "::error::Fork PRs are not judged, so they cannot pass."
+            exit 1
+          fi
+          # Against another base the file list can hide a proposal, so nothing may pass.
+          if [ "$BASE_REF" != "$DEFAULT_BRANCH" ]; then
+            echo "::error::Only pull requests into the default branch are judged."
             exit 1
           fi
           PR_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}")"
