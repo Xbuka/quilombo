@@ -12,7 +12,7 @@ approval, who may open pull requests, and secret scanning with push protection.
 1. Install OpenTofu (`mise install opentofu@1.10.10`).
 2. Authenticate via the org-installed **`boiuna-tofu` GitHub App** (preferred over PATs):
    - Repository variable `TOFU_APP_CLIENT_ID` (`Iv23liARARYidX9Suv1a`) — preferred over deprecated `app-id` input (`TOFU_APP_ID` kept as fallback)
-   - Repository secret `TOFU_APP_PRIVATE_KEY` (PEM private key; keep local backup in macOS Keychain / Vault, never on disk or in git)
+   - Secret `TOFU_APP_PRIVATE_KEY` of the environment `github-org` (`main` only) (PEM private key; keep local backup in macOS Keychain / Vault, never on disk or in git)
    - App permissions (installed on `Xbuka`, All repositories):
      - **Administration:** Read and write
      - **Issues:** Read and write
@@ -38,7 +38,7 @@ in `sa-saopaulo-1`:
 - **Least-privilege IAM:** dedicated OCI service user `boiuna-tofu` in group
   `boiuna-tfstate-rw`, scoped via policy to `read buckets` and `manage objects` **only** on
   `boiuna-tfstate` inside compartment `boiuna`.
-- **No secrets or namespace in git:** GitHub Actions reads these repository secrets:
+- **No secrets or namespace in git:** GitHub Actions reads these secrets of the stack environments (`main` only):
   - `TOFU_STATE_ACCESS_KEY_ID` (OCI Customer Secret Key access key)
   - `TOFU_STATE_SECRET_ACCESS_KEY` (OCI Customer Secret Key secret key)
   - `TOFU_STATE_S3_ENDPOINT` (`https://<namespace>.compat.objectstorage.sa-saopaulo-1.oraclecloud.com`)
@@ -96,7 +96,8 @@ tofu apply
 
 ## Notes
 
-- **CI flow:** `tofu.yml` calls `reusable-tofu.yml`: plan on pull requests, and apply on
+- **CI flow:** `tofu.yml` calls `reusable-tofu.yml`: validate on pull requests, a plan on a
+  manual run from `main`, and apply on
   merge to `main` only while the repository variable `TOFU_APPLY_ENABLED` is `true`. A plan
   that deletes or replaces anything waits for the owner's approval in the `destroy-approval`
   environment (Actions run, "Review deployments").
@@ -104,3 +105,15 @@ tofu apply
 - `prevent_destroy = true` protects every repository from accidental deletion.
 - Public repos retain free GitHub-hosted Actions minutes and rulesets on the Free plan.
 - Org-level self-hosted runner groups are scheduled for `v0.2` / `v0.3`.
+
+## Author app of agent pull requests (`LAG-ADR-021`)
+
+`agent-pr.yml` opens the pull request of a pushed `claude/**` or `agent/**` branch with an app,
+so the owner can approve it. Owner-only setup:
+
+1. Create the app `boiuna-author` in `Xbuka`: no webhook; **Contents** and **Pull requests** read
+   and write; installed on all repositories. Generate a private key.
+2. Apply this stack, which declares the `agent-pr` environment (only `main` may use it).
+3. With the 1Password CLI signed in, store the key, which never goes into the OpenTofu state
+   or a file on disk:
+   `for r in lago quilombo chapeleira escarlate tempo capoeira paje .github; do op document get "boiuna.xbuka.github.author-app xbuka" --vault BOIUNA | gh secret set AUTHOR_APP_PRIVATE_KEY --repo "Xbuka/$r" --env agent-pr; done`

@@ -1,0 +1,26 @@
+schema_version: task/1
+id: QUI-T-021-01
+spec: QUI-S-021
+milestone: QUI-M-V1.0
+repo: quilombo
+title: Run the review report job in the reviewer environment
+objective: The reviewer app key is read only by the report job, in an environment open to main only.
+executor_hint: claude
+acs:
+  - AC-1
+anchors:
+  - path: .github/workflows/reusable-auto-review.yml
+    symbol: report
+    kind: config_key
+  - path: infra/github/reviewer_environment.tf
+    symbol: github_repository_environment.reviewer
+    kind: file_new
+touch:
+  - .github/workflows/reusable-auto-review.yml
+  - infra/github/reviewer_environment.tf
+tests_frozen: []
+verify_commands:
+  - bun test
+done_when: The report job uses the environment and the environment is declared.
+max_diff_lines: 200
+updated: "2026-12-30"
