@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Shared dependency rules of Boiuna (LAG-ADR-016). Everything waits for the owner unless a rule below says it is small. Automatic merging stays off until pr-artifacts is a required check (LAG-T-012-07).",
+  "description": "Shared dependency rules of Boiuna (LAG-ADR-016). Everything waits for the owner unless a rule below says it is small. Only small updates merge by themselves, once the required checks, pr-artifacts included, are green.",
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "semanticCommits": "enabled",
   "rangeStrategy": "pin",
@@ -26,6 +26,7 @@
       "matchCurrentVersion": "/^v?[0-9]{1,3}\\.[0-9]+\\.[0-9]+$/",
       "labels": ["dependencies"],
       "groupName": "small updates",
+      "automerge": true,
       "schedule": ["before 6am on monday"]
     },
     {
@@ -34,29 +35,34 @@
       "matchCurrentVersion": "/^v?[1-9][0-9]{0,2}\\.[0-9]+\\.[0-9]+$/",
       "labels": ["dependencies"],
       "groupName": "small updates",
+      "automerge": true,
       "schedule": ["before 6am on monday"]
     },
     {
       "description": "Workflows and Actions run with write tokens",
       "matchManagers": ["github-actions"],
       "labels": ["dependencies", "needs-owner"],
+      "automerge": false,
       "groupName": null
     },
     {
       "description": "tempo runs main on the owner's Mac",
       "matchRepositories": ["Xbuka/tempo"],
-      "labels": ["dependencies", "needs-owner"]
+      "labels": ["dependencies", "needs-owner"],
+      "automerge": false
     },
     {
       "description": "Inference engines and models also need Bench A-B and are never grouped",
       "matchPackageNames": ["/(mtplx|llama|mlx|vllm|transformers|torch|cudarc|metal|candle|safetensors|tokenizers)/i"],
       "labels": ["dependencies", "needs-owner", "bench"],
+      "automerge": false,
       "groupName": null
     },
     {
       "description": "A digest that changes under the same version is a compromise signal: open nothing until the owner asks on the dashboard. It has no release date, so it has no age to wait for",
       "matchUpdateTypes": ["digest", "replacement"],
       "dependencyDashboardApproval": true,
+      "automerge": false,
       "minimumReleaseAge": null
     },
     {
@@ -68,6 +74,7 @@
       "description": "A major from 20 to 29 with a month-like minor may be a calendar version",
       "matchCurrentVersion": "/^v?2[0-9]\\.([0-9]|1[0-2])\\./",
       "labels": ["dependencies", "needs-owner"],
+      "automerge": false,
       "groupName": null
     },
     {
@@ -75,6 +82,7 @@
       "matchUpdateTypes": ["minor"],
       "matchDepNames": ["python", "node", "bun", "rust", "elixir", "erlang"],
       "labels": ["dependencies", "needs-owner"],
+      "automerge": false,
       "groupName": null
     },
     {

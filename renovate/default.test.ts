@@ -9,9 +9,15 @@ const isSmall = (type: string, version: string) =>
   small.some((r) => r.matchUpdateTypes!.includes(type) && new RegExp(r.matchCurrentVersion!.slice(1, -1)).test(version));
 
 describe("shared Renovate preset", () => {
-  test("waits for the owner by default and merges nothing by itself", () => {
+  test("waits for the owner by default and merges only small updates by itself", () => {
     expect(preset.labels).toContain("needs-owner");
-    expect(JSON.stringify(preset)).not.toContain('"automerge":true');
+    expect(preset.automerge).toBe(false);
+    const merging = rules.filter((r) => (r as { automerge?: boolean }).automerge === true);
+    expect(merging).toEqual(small);
+    // A later rule that asks for the owner must also undo an earlier automatic merge.
+    for (const rule of rules.filter((r) => r.labels?.includes("needs-owner") || "dependencyDashboardApproval" in r)) {
+      expect(rule).toMatchObject({ automerge: false });
+    }
   });
 
   test("classifies updates as LAG-ADR-016 says", () => {
