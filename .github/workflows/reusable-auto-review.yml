@@ -65,6 +65,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # shellcheck disable=SC2016 # literal backticks for Markdown
           printf '<!-- auto-review -->\nReviewing `%s`. [Run](%s).\n' "$HEAD_SHA" "$RUN_URL" > waiting.md
           gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments?per_page=100" \
             --jq '.[] | select(.user.type == "Bot" and (.body | startswith("<!-- auto-review -->"))) | .id' |
@@ -170,9 +171,11 @@ jobs:
         run: |
           export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin"
           if [ -f "$REVIEW_WORK/review.md" ] && [ -f "$REVIEW_WORK/result.json" ]; then
-            echo "comment=$(head -c 60000 "$REVIEW_WORK/review.md" | base64 | tr -d '\n')" >> "$GITHUB_OUTPUT"
-            echo "approved=$(jq -r '.approved == true' "$REVIEW_WORK/result.json")" >> "$GITHUB_OUTPUT"
-            echo "needs_owner=$(jq -r '.needs_owner == true' "$REVIEW_WORK/result.json")" >> "$GITHUB_OUTPUT"
+            {
+              echo "comment=$(head -c 60000 "$REVIEW_WORK/review.md" | base64 | tr -d '\n')"
+              echo "approved=$(jq -r '.approved == true' "$REVIEW_WORK/result.json")"
+              echo "needs_owner=$(jq -r '.needs_owner == true' "$REVIEW_WORK/result.json")"
+            } >> "$GITHUB_OUTPUT"
           fi
 
   report:
@@ -218,6 +221,7 @@ jobs:
           BOT: ${{ steps.app-token.outputs.app-slug || 'github-actions' }}
         run: |
           set -euo pipefail
+          # shellcheck disable=SC2016 # literal backticks for Markdown
           {
             echo "<!-- auto-review -->"
             if [ -n "$COMMENT" ]; then
