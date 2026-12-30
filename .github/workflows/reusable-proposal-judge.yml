@@ -24,12 +24,17 @@ on:
         description: Pinned Xbuka/tempo SHA or tag
         type: string
         required: false
-        default: "86b986e8d510d8a6df5c98830d901c4cced79a54"
+        default: "9a1a61ad840d9735277de213ecbfa2033a16dcb0"
+      rubric:
+        description: Rubric path inside tempo, so another judge (for example of plans) can reuse this
+        type: string
+        required: false
+        default: "evals/saci/rubric.json"
       runner_labels:
         description: JSON array of labels of the runner where agy is signed in
         type: string
         required: false
-        default: '["self-hosted", "macOS", "ARM64", "mac-light"]'
+        default: '["self-hosted", "macOS", "ARM64", "agy-judge"]'
 
 permissions:
   contents: read
@@ -101,6 +106,11 @@ jobs:
               "repos/${GITHUB_REPOSITORY}/contents/${name}?ref=${HEAD_SHA}" > "proposals/${name}"
             COUNT=$((COUNT + 1))
           done < files.tsv
+          # The Mac's disk ignores case: two such names would overwrite each other there.
+          if [ -n "$(cd proposals && find . -type f | tr '[:upper:]' '[:lower:]' | sort | uniq -d)" ]; then
+            echo "::error::Two proposals differ only in letter case."
+            exit 1
+          fi
           BUNDLE=""
           if [ "$COUNT" -gt 0 ]; then
             BUNDLE="$(tar -czf - -C proposals . | base64 -w0)"
@@ -149,6 +159,7 @@ jobs:
         env:
           BUNDLE: ${{ needs.collect.outputs.bundle }}
           MODEL: ${{ inputs.model }}
+          RUBRIC: ${{ inputs.rubric }}
         run: |
           set -euo pipefail
           export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin"
@@ -162,7 +173,7 @@ jobs:
           printf '%s' "$BUNDLE" | base64 --decode | tar -xzf - -C "$WORK/proposals"
           cd tempo
           uv run --frozen tempo-judge-proposal \
-            --rubric evals/saci/rubric.json \
+            --rubric "$RUBRIC" \
             --proposals "$WORK/proposals" \
             --model "$MODEL" \
             --out "$WORK/verdict.md"
