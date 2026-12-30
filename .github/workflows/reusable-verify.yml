@@ -1,0 +1,52 @@
+name: Reusable Verify
+
+# Validates the Plane 1 contracts of the caller with the released pixies binary, pinned by
+# version and SHA-256 in scripts/install_pixies.sh (LAG-ADR-016). It is a check run, so the
+# Proof artifact records it with the other checks. Pin `quilombo_ref` to the same commit as
+# the one that calls this workflow.
+
+on:
+  workflow_call:
+    inputs:
+      quilombo_ref:
+        description: Pinned Xbuka/quilombo SHA holding the install script
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    name: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout the caller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: target
+          persist-credentials: false
+      - name: Checkout the brain
+        if: github.repository != 'Xbuka/lago'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Xbuka/lago
+          path: lago
+          persist-credentials: false
+      - name: Checkout quilombo (pinned)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Xbuka/quilombo
+          ref: ${{ inputs.quilombo_ref }}
+          path: quilombo
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Validate the contracts with the released binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          PIXIES="$(bash quilombo/scripts/install_pixies.sh "$RUNNER_TEMP/pixies")"
+          ARGS=(--worktree target)
+          if [ -d lago ]; then ARGS+=(--worktree lago); fi
+          "$PIXIES" indio --repo target validate "${ARGS[@]}"
