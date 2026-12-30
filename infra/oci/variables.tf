@@ -37,10 +37,12 @@ variable "records_bucket_name" {
   default = "boiuna-backup-records"
 }
 
-# No default: the choice depends on the tenancy type and cannot be changed later.
+# Always Free only tenancy: 20 GB are shared by Standard, Infrequent Access and
+# Archive, so Archive adds no room and only brings restore delay and a 90-day minimum.
 variable "raw_storage_tier" {
   description = "Default tier of the raw bucket: Standard or Archive. It cannot be changed after creation."
   type        = string
+  default     = "Standard"
 
   validation {
     condition     = contains(["Standard", "Archive"], var.raw_storage_tier)

@@ -22,22 +22,27 @@ change applies nothing.
   gives these users more. Review the tenancy policies before the first apply.
 - The buckets use Oracle-managed encryption; confidentiality comes from `age`.
 
+## Storage tier and room
+
+The tenancy is Always Free only (owner, 2026-12-29): 20 GB are shared by Standard,
+Infrequent Access and Archive, the OpenTofu state included. `raw_storage_tier` is
+therefore `Standard`: Archive would add no room, and would bring a restore of up to
+one hour before any download and a 90-day minimum retention. The tier cannot be
+changed later. If the tenancy becomes paid, the free room changes: revisit `ADR-012`.
+
 ## Before the first apply (owner)
 
-1. Check the tenancy type under Billing. Always Free only tenancies have 20 GB across
-   all tiers; paid ones have 10 GB in each of Standard and Archive, and are billed
-   above that. The OpenTofu state shares the Standard allowance.
-2. Choose `raw_storage_tier`. It cannot be changed later. Archive objects must be
-   restored (up to one hour) before a download and are billed for at least 90 days.
-3. In the Default identity domain, create a confidential application with only the
-   client credentials grant and no app roles. Keep its client ID and secret.
-4. Get the `sub` claim of the future job. Repositories created after 2026-07-15 use
+1. In the Default identity domain, create a confidential application with only the
+   client credentials grant and no app roles. Keep its client ID and secret. A Free
+   domain allows two such custom applications.
+2. Get the `sub` claim of the future job. Repositories created after 2026-07-15 use
    `repo:<owner>@<id>/<repo>@<id>:...`; confirm the exact value from a real token,
    since GitHub documents the immutable form with a branch example only.
 
 ## Apply (owner)
 
-The state credentials are the ones described in `../github/README.md`.
+The state credentials are the ones described in `../github/README.md`. The OCI
+provider uses your own profile in `~/.oci/config` (an API key of an administrator).
 
 ```bash
 cd infra/oci
