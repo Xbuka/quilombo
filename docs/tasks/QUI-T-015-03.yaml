@@ -4,17 +4,17 @@ spec: QUI-S-015
 milestone: QUI-M-V1.0
 repo: quilombo
 title: Turn on the OCI flow and check its first run
-objective: Declare TOFU_OCI_ENABLED in infra/github and check the OCI plan on main before the first apply.
+objective: Turn the flow on in tofu-oci.yml and check the OCI plan on main before the first apply.
 executor_hint: claude
 acs:
   - AC-1
   - AC-2
 anchors:
-  - path: infra/github/actions_variables.tf
-    symbol: tofu_oci_enabled
-    kind: file_new
+  - path: .github/workflows/tofu-oci.yml
+    symbol: enabled
+    kind: config_key
 touch:
-  - infra/github/actions_variables.tf
+  - infra/oci/README.md
   - .github/workflows/reusable-tofu.yml
   - .github/workflows/tofu-oci.yml
   - infra/oci/ci_login.sh
