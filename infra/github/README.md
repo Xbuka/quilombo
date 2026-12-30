@@ -113,7 +113,7 @@ so the owner can approve it. Owner-only setup:
 1. Create the app `boiuna-author` in `Xbuka`: no webhook; **Contents** and **Pull requests** read
    and write; installed on all repositories. Generate a private key.
 2. Apply this stack, which declares the `agent-pr` environment (only `main` may use it).
-3. `gh variable set AUTHOR_APP_CLIENT_ID --org Xbuka --visibility all --body <client id>`
-4. In each repository with the workflow:
-   `gh secret set AUTHOR_APP_PRIVATE_KEY --repo Xbuka/<repo> --env agent-pr < key.pem`,
+3. Fill in the default of `app_client_id` in `reusable-agent-pr.yml`.
+4. Store the key, which never goes into the OpenTofu state:
+   `for r in lago quilombo chapeleira escarlate tempo capoeira paje .github; do gh secret set AUTHOR_APP_PRIVATE_KEY --repo "Xbuka/$r" --env agent-pr < key.pem; done`,
    then delete `key.pem`.

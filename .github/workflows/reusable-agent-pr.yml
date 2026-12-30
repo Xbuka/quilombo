@@ -1,7 +1,7 @@
 # Opens the pull request of a pushed agent branch with the author app, so the owner is not the
 # author and can approve it (LAG-ADR-021). Call it from a workflow_run workflow: it then runs
 # from the default branch. The branch is never checked out or executed; its commit text is data.
-# Does nothing until the AUTHOR_APP_CLIENT_ID variable exists. The private key is the secret
+# Does nothing until app_client_id is filled in below (a public identifier). The private key is the secret
 # AUTHOR_APP_PRIVATE_KEY of the caller's `agent-pr` environment, which only `main` may use.
 name: reusable-agent-pr
 
@@ -16,13 +16,18 @@ on:
         description: Pushed commit
         required: true
         type: string
+      app_client_id:
+        description: Client id of the author app. Empty keeps the workflow off.
+        required: false
+        default: ""
+        type: string
 
 permissions: {}
 
 jobs:
   open:
     name: open
-    if: vars.AUTHOR_APP_CLIENT_ID != ''
+    if: inputs.app_client_id != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: agent-pr
@@ -31,7 +36,7 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
-          client-id: ${{ vars.AUTHOR_APP_CLIENT_ID }}
+          client-id: ${{ inputs.app_client_id }}
           private-key: ${{ secrets.AUTHOR_APP_PRIVATE_KEY }}
           # Contents write is what auto-merge needs; the ruleset still keeps main closed.
           permission-contents: write
