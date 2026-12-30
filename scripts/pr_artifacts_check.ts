@@ -99,7 +99,7 @@ export function evaluate(
   const requiresContractAndProof = managedBranch || changesContract;
   const prShas = new Set(commits.map((c) => c.sha));
   // Only the second line counts, where CI writes it: a rubric review quoting the marker still counts.
-  const judgeOnly = (a: Artifact) => a.name === "Review" && a.body?.split("\n")[1] === JUDGE_ONLY;
+  const judgeOnly = (a: Artifact) => a.name === "Review" && a.body?.split(/\r?\n/)[1] === JUDGE_ONLY;
   const named = (n: string) => artifacts.filter((a) => a.name === n && !judgeOnly(a));
   const pinnedTo = (n: string, ok: (sha: string) => boolean, type?: string) =>
     named(n).some((a) => a.commit_oid !== null && ok(a.commit_oid) && (!type || a.type === type));

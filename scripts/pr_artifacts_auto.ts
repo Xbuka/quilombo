@@ -253,7 +253,7 @@ export async function run(api: Api, sleep: Sleep, opts: AutoOptions): Promise<Re
         const judgeOnly = `${MARKER}\n${JUDGE_ONLY}\n# Review at ${sha}\n\nNo rubric review of this commit yet.\n\n${verdict}\n`;
         await put("Review", review ? `${MARKER}\n${[review, verdict].filter(Boolean).join("\n\n")}\n` : judgeOnly);
         // The verdict is model text: when it gets the file refused, it must not take the review with it.
-        if (verdict && report.Review !== "published") {
+        if (verdict && report.Review.startsWith("failed: refused")) {
           const reason = report.Review.replace(/^failed: /, "");
           if (review) await put("Review", `${MARKER}\n${review}\n`);
           else report.Review = `not written: ${reason}`;

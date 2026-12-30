@@ -165,7 +165,7 @@ describe("pr_artifacts_auto proposal judge", () => {
       name,
       type: "markdown",
       commit_oid: HEAD,
-      body: name === "Review" ? fake.written.get("Review") : `${MARKER}\n`,
+      body: name === "Review" ? fake.written.get("Review")!.replaceAll("\n", "\r\n") : `${MARKER}\n`,
     }));
     expect(evaluate(pr, [review("owner")], artifacts, []).missing).toEqual(["Review"]);
   });
