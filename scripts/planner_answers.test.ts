@@ -119,6 +119,14 @@ describe("answers", () => {
     expect(read("/answer\n1 B\n4. B")).toMatchObject({ accepted: [{ n: 1, value: "B" }], ignored: [4] });
   });
 
+  test("decimals continue an answer, punctuation alone is unclear, inline code is no fence", () => {
+    expect(read("/answer\n2 wait\n1.5 seconds\n14:30 UTC")).toMatchObject({
+      accepted: [{ n: 2, value: "wait\n1.5 seconds\n14:30 UTC" }],
+    });
+    expect(read("/answer\n1 **")).toMatchObject({ accepted: [], unclear: [{ n: 1 }] });
+    expect(parseQuestions("## Questions\n### Q1. x\n```code``` text\nStatus: open\nRecommendation: yes\n").errors).toEqual([]);
+  });
+
   test("yes to a recommendation of no is unclear", () => {
     const doc = "## Questions\n### Q1. x\nStatus: open\nRecommendation: **no**.\n";
     const asked = parseQuestions(doc).questions;

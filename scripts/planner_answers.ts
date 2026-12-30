@@ -65,9 +65,10 @@ export function parseQuestions(markdown: string): Parsed {
 
   for (const line of markdown.split(/\r?\n/)) {
     const mark = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
-    const code = fence !== "" || mark !== null;
+    const code = fence !== "" || (mark !== null && !(mark[1][0] === "`" && mark[2].includes("`")));
     if (mark) {
-      if (fence === "") fence = mark[1];
+      // CommonMark: a backtick fence cannot have a backtick after it, that is inline code.
+      if (fence === "" && !(mark[1][0] === "`" && mark[2].includes("`"))) fence = mark[1];
       else if (mark[1][0] === fence[0] && mark[1].length >= fence.length && mark[2].trim() === "") fence = "";
     }
     if (!code && /^##? /.test(line)) {
@@ -155,7 +156,8 @@ export function parseAnswers(event: CommentEvent, questions: Question[], ownerId
   let current: number | null = null;
   let unparsed = 0;
   for (const line of lines.slice(1)) {
-    const match = line.match(/^\s*(\d+)([.):]\s*|\s+)(\S.*)$/);
+    // A space after the number is required, so "1.5 seconds" or "14:30" never count as numbers.
+    const match = line.match(/^\s*(\d+)([.):]\s+|\s+)(\S.*)$/);
     const number = match ? Number(match[1]) : null;
     // A bare number that is no question continues the answer before it ("10 ms please").
     const listed = match !== null && /^[.):]/.test(match[2]);
@@ -189,7 +191,9 @@ export function parseAnswers(event: CommentEvent, questions: Question[], ownerId
       if (question.recommendation === "no") unclear.push({ n, reason: "yes to a recommendation of no" });
       else if (question.recommendation) accepted.push({ n, kind: "recommendation", value: question.recommendation });
       else unclear.push({ n, reason: "no recommendation to accept" });
-    } else if (bare.toLowerCase() === question.recommendation && question.recommendation === "no") {
+    } else if (bare === "") {
+      unclear.push({ n, reason: "empty answer" });
+    } else if (question.recommendation === "no" && /^(no|não|nao)$/i.test(bare)) {
       accepted.push({ n, kind: "recommendation", value: "no" });
     } else if (/^[A-Za-z]$/.test(bare)) {
       const letter = bare.toUpperCase();
