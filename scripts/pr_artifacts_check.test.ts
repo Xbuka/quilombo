@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Artifact, type Comment, type Commit, type Pr, check, evaluate, ownerApproved, pauses } from "./pr_artifacts_check";
+import { trustedReviews, type Artifact, type Comment, type Commit, type Pr, check, evaluate, ownerApproved, pauses } from "./pr_artifacts_check";
 
 const HEAD = "1111111111111111111111111111111111111111";
 const OLD = "2222222222222222222222222222222222222222";
@@ -97,6 +97,17 @@ describe("pr_artifacts_check evaluation", () => {
 });
 
 describe("pr_artifacts_check review trust", () => {
+  test("ignores a review an app posted in an owner's name", async () => {
+    const review = (performed_via_github_app: unknown) => ({
+      body: `### Review: rubric v1\nReviewed SHA \`${HEAD}\`\n**Verdict: approve**`,
+      user: { login: "EduardoShibukawa" },
+      performed_via_github_app,
+    });
+    const canPush = async () => true;
+    expect(await trustedReviews(HEAD, [review({ slug: "claude" })], canPush, "boiuna-author[bot]")).toEqual([]);
+    expect(await trustedReviews(HEAD, [review(null)], canPush, "boiuna-author[bot]")).toHaveLength(1);
+  });
+
   const rubric = (login: string) => ({
     body: `### Review: rubric v1\nReviewed SHA \`${HEAD}\`\n**Verdict: approve**`,
     user: { login },

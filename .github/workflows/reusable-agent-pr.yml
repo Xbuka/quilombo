@@ -1,0 +1,73 @@
+# Opens the pull request of a pushed agent branch with the author app, so the owner is not the
+# author and can approve it (LAG-ADR-021). Call it from a workflow_run workflow: it then runs
+# from the default branch. The branch is never checked out or executed; its commit text is data.
+# Does nothing until the AUTHOR_APP_CLIENT_ID variable exists. The private key is the secret
+# AUTHOR_APP_PRIVATE_KEY of the caller's `agent-pr` environment, which only `main` may use.
+name: reusable-agent-pr
+
+on:
+  workflow_call:
+    inputs:
+      head_branch:
+        description: Pushed agent branch
+        required: true
+        type: string
+      head_sha:
+        description: Pushed commit
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  open:
+    name: open
+    if: vars.AUTHOR_APP_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: agent-pr
+    steps:
+      - name: Mint the author App token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.AUTHOR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTHOR_APP_PRIVATE_KEY }}
+          # Contents write is what auto-merge needs; the ruleset still keeps main closed.
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open the pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BRANCH: ${{ inputs.head_branch }}
+          SHA: ${{ inputs.head_sha }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          OPEN="$(gh api -X GET "repos/${GITHUB_REPOSITORY}/pulls" -f state=open \
+            -f head="${GITHUB_REPOSITORY_OWNER}:${BRANCH}" --jq length)"
+          if [ "$OPEN" != "0" ]; then
+            echo "The branch already has an open pull request."
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/compare/${BASE}...${SHA}" > compare.json
+          if [ "$(jq .ahead_by compare.json)" = "0" ]; then
+            echo "Nothing to propose."
+            exit 0
+          fi
+          # Title and body come from the first commit of the branch.
+          jq -r '.commits[0].commit.message' compare.json > message.txt
+          TITLE="$(sed -n 1p message.txt)"
+          sed '1d;/^PR: draft$/d' message.txt > body.md
+          DRAFT=false
+          if grep -qx 'PR: draft' message.txt; then DRAFT=true; fi
+          URL="$(gh api "repos/${GITHUB_REPOSITORY}/pulls" -f title="$TITLE" -f head="$BRANCH" \
+            -f base="$BASE" -F body=@body.md -F draft="$DRAFT" --jq .html_url)"
+          echo "Opened $URL" >> "$GITHUB_STEP_SUMMARY"
+          # GitHub merges once every required rule passes; a needs-owner pull request waits.
+          if [ "$DRAFT" = "false" ]; then
+            gh pr merge "$URL" --auto --squash ||
+              echo "::notice::Auto-merge is not available for this pull request."
+          fi
