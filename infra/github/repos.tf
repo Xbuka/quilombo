@@ -12,6 +12,8 @@ resource "github_repository" "boiuna" {
   allow_squash_merge     = true
   allow_rebase_merge     = false
   delete_branch_on_merge = true
+  # Auto-merge waits for the required checks, so only repos that require pr-artifacts allow it.
+  allow_auto_merge = contains(each.value.required_checks, "pr-artifacts")
 
   # Creation-only: the first commit carries the Apache-2.0 LICENSE.
   auto_init        = each.value.seed_license ? true : null

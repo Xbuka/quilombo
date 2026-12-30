@@ -1,3 +1,7 @@
+locals {
+  github_actions_app_id = 15368
+}
+
 resource "github_repository_ruleset" "main" {
   for_each = var.repos
 
@@ -42,6 +46,8 @@ resource "github_repository_ruleset" "main" {
         for_each = each.value.required_checks
         content {
           context = required_check.value
+          # pr-artifacts is a commit status: only the Actions app may satisfy it (LAG-ADR-016).
+          integration_id = required_check.value == "pr-artifacts" ? local.github_actions_app_id : null
         }
       }
     }

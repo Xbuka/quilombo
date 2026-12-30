@@ -85,6 +85,9 @@ export function summarizeEvidenceGitOps(input: SummaryInput): GitOpsSummary {
     `- **run_record/1:** total=\`${ns.total_records ?? 0}\`, pass=\`${ns.verified_changes ?? 0}\`, fail=\`${ns.failed_records ?? 0}\`, usd=\`${ns.total_usd ?? 0}\``,
     `- **rule_scores/1:** rules=\`${input.ruleScores?.rules?.length ?? 0}\`, events=\`${input.ruleScores?.total_events ?? 0}\``,
     `- **judge_eval/1:** rubric=\`${input.judgeEval?.rubric_id ?? "none"}\`, verdict=\`${input.judgeEval?.verdict ?? "N/A"}\`, cases=\`${input.judgeEval?.cases ?? 0}\``,
+    "",
+    "## Decisions",
+    "- Opened by the Evidence GitOps workflow: only sanitized baselines and rule scores are refreshed.",
   ];
   return {
     target_repo: input.targetRepo,
