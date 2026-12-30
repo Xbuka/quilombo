@@ -44,10 +44,15 @@ describe("pr_artifacts_check evaluation", () => {
   });
 
   test("fails on a review that does not approve, and on the latest one", () => {
-    const blocking = { body: `### Review: rubric v1\nReviewed SHA \`${HEAD}\`\n\n**Verdict: changes requested**` };
+    const blocking = {
+      body: `### Review: rubric v1\nReviewed SHA \`${HEAD}\`\n\n**Verdict: changes requested**`,
+      user: { login: "a" },
+    };
     expect(evaluate(makePr("x"), [blocking], FULL, COMMITS).state).toBe("failure");
     expect(evaluate(makePr("x"), [...REVIEW_COMMENT, blocking], FULL, COMMITS).state).toBe("failure");
-    expect(evaluate(makePr("x"), [blocking, ...REVIEW_COMMENT], FULL, COMMITS).state).toBe("success");
+    const approve = (login: string) => ({ ...REVIEW_COMMENT[0], user: { login } });
+    expect(evaluate(makePr("x"), [blocking, approve("a")], FULL, COMMITS).state).toBe("success");
+    expect(evaluate(makePr("x"), [blocking, approve("b")], FULL, COMMITS).state).toBe("failure");
   });
 
   test("reads the reviewer app's verdict without the rubric header", () => {
@@ -59,6 +64,8 @@ describe("pr_artifacts_check evaluation", () => {
     expect(evaluate(makePr("x"), [auto("needs the owner")], FULL, COMMITS).state).toBe("failure");
     expect(evaluate(makePr("x"), [auto("needs the owner")], FULL, COMMITS, owner).state).toBe("success");
     expect(evaluate(makePr("x"), [...REVIEW_COMMENT, auto("changes requested")], FULL, COMMITS, owner).state).toBe("failure");
+    const later = { ...REVIEW_COMMENT[0], user: { login: "claude[bot]" } };
+    expect(evaluate(makePr("x"), [auto("needs the owner"), later], FULL, COMMITS).state).toBe("failure");
     for (const ignored of [auto("needs the owner", OLD), auto("needs the owner", HEAD, "someone")]) {
       expect(evaluate(makePr("x"), [ignored], FULL, COMMITS, owner).state).toBe("pending");
     }
@@ -85,6 +92,7 @@ describe("pr_artifacts_check evaluation", () => {
     expect(pauses("---\npause: false\n---\npause: true\n")).toBe(false);
     expect(pauses("---\npause: true # incident\n---\n")).toBe(true);
     expect(() => pauses("no frontmatter")).toThrow();
+    expect(() => pauses('---\npause: "true"\n---\n')).toThrow();
   });
 });
 

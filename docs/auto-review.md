@@ -7,7 +7,8 @@
 - The comment is replaced on each run. Only a clean approval carries the rubric header.
 - The `auto-review` status is not a required check. The `pr-artifacts` gate reads the
   review itself: it trusts `boiuna-reviewer[bot]` and reads its verdict for HEAD: `approve` passes,
-  `needs the owner` also needs the owner's approval, `changes requested` fails.
+  `needs the owner` also needs the owner's approval, `changes requested` fails. One
+  reviewer's approval never lifts another's objection to the same commit.
 - A person with write access, other than the PR author, can post the same review by hand
   when the reviewer is down: `### Review: rubric v1`, ``Reviewed SHA `<sha>` `` and the
   verdict line.

@@ -102,6 +102,7 @@ describe("pr_artifacts_auto", () => {
     const preset = "## Decisions\n- Opened by Renovate under the shared rules of `LAG-ADR-016`.";
     expect(presetDecisions(`${quoted}\n${preset}\n`)).toBe("- Opened by Renovate under the shared rules of `LAG-ADR-016`.");
     expect(presetDecisions(quoted)).toBeNull();
+    expect(presetDecisions(`### Release Notes\n\n${preset}\n`)).toBeNull();
   });
 
   test("falls back to the active milestone", () => {

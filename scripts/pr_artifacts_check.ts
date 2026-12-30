@@ -6,9 +6,9 @@
  * Fail-closed rules (LAG-ADR-016):
  *   R1 Contract            every PR
  *   R2 Proof               every PR, pinned to HEAD SHA
- *   R3 Review, Decisions   every PR, pinned to HEAD SHA. The latest review of HEAD by a trusted
- *                          login that is not the PR author must say `**Verdict: approve**`, or
- *                          `needs the owner`, which counts as R5
+ *   R3 Review, Decisions   every PR, pinned to HEAD SHA. The latest review of HEAD of each
+ *                          trusted login other than the PR author must say `**Verdict: approve**`,
+ *                          or `needs the owner`, which counts as R5
  *   R4 Bench A-B           label `bench` or `perf`, pinned to a commit of the PR
  *   R5 needs-owner         red until the owner's GitHub review approves HEAD
  *   R6 pause               `pause: true` in the lago intent keeps update PRs red
@@ -35,7 +35,6 @@ export interface Gate {
 export interface Comment {
   body: string | null;
   user?: { login?: string } | null;
-  updated_at?: string;
 }
 export interface Artifact {
   name: string;
@@ -99,8 +98,7 @@ export async function trustedReviews<T extends Comment>(
       if (known.get(login)) trusted.push(c);
     }
   }
-  // Oldest first by last edit: the reviewer replaces its comment in place.
-  return trusted.sort((a, b) => (a.updated_at ?? "").localeCompare(b.updated_at ?? ""));
+  return trusted;
 }
 
 export const hasWrite = (permission: unknown): boolean => permission === "admin" || permission === "write";
@@ -114,7 +112,9 @@ export function pauses(intent: string): boolean {
   const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(intent)?.[1];
   // No readable frontmatter stops the run rather than lifting the pause.
   if (front === undefined) throw new Error("intent has no frontmatter");
-  return (Bun.YAML.parse(front) as { pause?: unknown } | null)?.pause === true;
+  const pause = (Bun.YAML.parse(front) as { pause?: unknown } | null)?.pause ?? false;
+  if (typeof pause !== "boolean") throw new Error("intent `pause` is not true or false");
+  return pause;
 }
 
 /** True when an owner's latest decisive review approves exactly `head`. */
@@ -144,13 +144,14 @@ export function evaluate(pr: Pr, comments: Comment[], artifacts: Artifact[], com
   if (named("Contract").length === 0) missing.push("Contract");
   if (!pinnedTo("Proof", (s) => s === head)) missing.push("Proof");
 
-  const review = comments.filter((c) => reviewedHead(head, [c])).at(-1);
-  if (!review) {
+  // Each reviewer's latest review stands on its own: one approval never lifts another's objection.
+  const latest = new Map(comments.filter((c) => reviewedHead(head, [c])).map((c) => [c.user?.login ?? "", c]));
+  const verdicts = [...latest.values()].map((c) => VERDICT.exec(c.body ?? "")?.[1]);
+  if (verdicts.length === 0) {
     if (missing.length > 0) return absent(missing);
     return { state: "pending", missing, description: "waiting for review" };
   }
-  const verdict = VERDICT.exec(review.body ?? "")?.[1];
-  if (verdict !== "approve" && verdict !== "needs the owner") {
+  if (verdicts.some((v) => v !== "approve" && v !== "needs the owner")) {
     return red("the review does not approve this commit", missing);
   }
   const bench = pr.labels.some((l) => l.name === "bench" || l.name === "perf");
@@ -159,7 +160,7 @@ export function evaluate(pr: Pr, comments: Comment[], artifacts: Artifact[], com
     if (!pinnedTo(n, (s) => s === head)) missing.push(n);
   }
   if (missing.length > 0) return absent(missing);
-  const needsOwner = verdict === "needs the owner" || pr.labels.some((l) => l.name === "needs-owner");
+  const needsOwner = verdicts.includes("needs the owner") || pr.labels.some((l) => l.name === "needs-owner");
   if (needsOwner && !gate.ownerApproved) {
     return red("needs-owner: waiting for the owner's approval of this commit");
   }
@@ -241,10 +242,16 @@ export async function check(
   };
   const reviews = await trustedReviews(pr.head.sha, comments, canPush, pr.user?.login);
   const approvals = await pages<PrReview>(get, `pulls/${n}/reviews`);
-  const gate = {
-    ownerApproved: ownerApproved(pr.head.sha, approvals),
-    paused: isUpdatePr(pr) && pauses(await intent()),
-  };
+  // An intent that cannot be read counts as paused, so the status is still written.
+  const paused =
+    isUpdatePr(pr) &&
+    (await intent()
+      .then(pauses)
+      .catch((err) => {
+        console.error(String(err));
+        return true;
+      }));
+  const gate = { ownerApproved: ownerApproved(pr.head.sha, approvals), paused };
   return { sha: pr.head.sha, result: evaluate(pr, reviews, artifacts, commits, gate) };
 }
 
