@@ -12,6 +12,9 @@ anchors:
   - path: .github/workflows/reusable-tofu.yml
     symbol: plan
     kind: config_key
+  - path: infra/github/environments.tf
+    symbol: github_repository_environment.github_org
+    kind: config_key
 touch:
   - .github/workflows/reusable-tofu.yml
   - infra/github/environments.tf

@@ -82,3 +82,5 @@ and provider, any project role other than `roles/run.developer`, and `access/` i
   including who may use them. Review changes to `infra/gcp/` as permission changes.
 - The state key pair covers the whole bucket, the `github-org` state included, so it is a
   secret of the stack environments only.
+- A pull request from a branch of this repository can still edit a workflow and use the
+  read-only plan account, which the identity pool gives to any pull request.

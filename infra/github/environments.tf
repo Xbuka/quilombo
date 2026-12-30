@@ -34,6 +34,12 @@ resource "github_repository_environment_deployment_policy" "destroy_approval_mai
 }
 
 # The github stack's credentials are secrets of this environment, open to main only.
+# The environment already exists: import it, and keep the protections set on it by hand.
+import {
+  to = github_repository_environment.github_org
+  id = "quilombo:github-org"
+}
+
 resource "github_repository_environment" "github_org" {
   repository  = github_repository.boiuna["quilombo"].name
   environment = "github-org"
@@ -45,6 +51,7 @@ resource "github_repository_environment" "github_org" {
 
   lifecycle {
     prevent_destroy = true
+    ignore_changes  = [reviewers, wait_timer, prevent_self_review, can_admins_bypass]
   }
 }
 
