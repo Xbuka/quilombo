@@ -23,7 +23,8 @@ import { hasWrite, JUDGE_ONLY, trustedReviews } from "./pr_artifacts_check";
 import { renderContractMarkdown } from "./render_pr_artifacts";
 
 export const MARKER = "<!-- pr-artifacts:ci -->";
-export const SELF_CHECKS = ["pr-artifacts", "pr-artifacts-publish"];
+// `auto-review` is the reviewer's verdict: the gate reads it as the Review, not as part of the Proof.
+export const SELF_CHECKS = ["pr-artifacts", "pr-artifacts-publish", "auto-review"];
 const PASSED = new Set(["success", "skipped", "neutral"]);
 
 export interface Check {
@@ -89,8 +90,9 @@ export async function trustedReview(
   head: string,
   comments: IssueComment[],
   canPush: (login: string) => Promise<boolean>,
+  author?: string,
 ): Promise<string | null> {
-  return (await trustedReviews(head, comments, canPush)).at(-1)?.body ?? null;
+  return (await trustedReviews(head, comments, canPush, author)).at(-1)?.body ?? null;
 }
 
 export async function hasPush(api: Api, sleep: Sleep, repo: string, login: string): Promise<boolean> {
@@ -110,6 +112,25 @@ export function decisionsFrom(body: string | null): string | null {
     /^#{2,3}\s*(?:Key )?Decisions[^\n]*\n([\s\S]*?)(?=\n#{1,3}\s|(?![\s\S]))/im.exec(text);
   const found = match?.[1].trim() ?? "";
   return found === "" || /^<[^>]*>$/.test(found) ? null : found;
+}
+
+const PRESET = /^## Decisions\n+(- Opened by Renovate under the shared rules[^\n]*)$/m;
+
+/** A Renovate body quotes release notes: only the section the shared preset writes counts. */
+export function presetDecisions(body: string | null): string | null {
+  const own = (body ?? "").replace(/\r/g, "").split(/^### Release Notes$/m)[0];
+  return PRESET.exec(own)?.[1] ?? null;
+}
+
+/** File stem of the milestone marked active, for a PR that names none. */
+export function activeMilestone(repoDir: string): string | null {
+  const dir = join(repoDir, "docs", "milestones");
+  if (!existsSync(dir)) return null;
+  const file = readdirSync(dir)
+    .filter((f) => f.endsWith(".yaml"))
+    .sort()
+    .find((f) => (Bun.YAML.parse(readFileSync(join(dir, f), "utf8")) as { status?: string } | null)?.status === "active");
+  return file?.slice(0, -".yaml".length) ?? null;
 }
 
 /** Milestone file stem: from the changed contracts first, then from an ID written in the PR body. */
@@ -200,7 +221,8 @@ export async function run(api: Api, sleep: Sleep, opts: AutoOptions): Promise<Re
   const { repo, pr } = opts;
   const info = (await call(api, sleep, "GET", `repos/${repo}/pulls/${pr}`)).json as {
     body: string | null;
-    head: { sha: string; repo: { full_name: string } | null };
+    head: { sha: string; ref?: string; repo: { full_name: string } | null };
+    user?: { login?: string } | null;
   };
   if (info.head.repo?.full_name.toLowerCase() !== repo.toLowerCase()) return { skipped: "fork" };
   const sha = info.head.sha;
@@ -221,13 +243,21 @@ export async function run(api: Api, sleep: Sleep, opts: AutoOptions): Promise<Re
   try {
     if (!opts.reviewOnly) {
       const files = (await pages<{ filename: string }>(api, sleep, `repos/${repo}/pulls/${pr}/files`)).map((f) => f.filename);
-      const milestone = milestoneFor(opts.repoDir, files, info.body);
       if (!mayWrite(existing, "Contract", null)) report.Contract = "kept";
-      else if (!milestone) report.Contract = "no milestone found";
       else {
+        // A broken milestone file in the PR fails the Contract alone, not the other artifacts.
         try {
-          const body = renderContractMarkdown({ repoPath: opts.repoDir, milestone, brainPath: opts.brain });
-          await put("Contract", `${MARKER}\n${body}`);
+          let source = opts.repoDir;
+          let milestone = milestoneFor(source, files, info.body) ?? activeMilestone(source);
+          if (!milestone && opts.brain) {
+            source = opts.brain;
+            milestone = milestoneFor(source, files, info.body) ?? activeMilestone(source);
+          }
+          if (!milestone) report.Contract = "no milestone found";
+          else {
+            const body = renderContractMarkdown({ repoPath: source, milestone, brainPath: opts.brain });
+            await put("Contract", `${MARKER}\n${body}`);
+          }
         } catch (err) {
           report.Contract = `failed: ${(err as Error).message}`;
         }
@@ -245,7 +275,7 @@ export async function run(api: Api, sleep: Sleep, opts: AutoOptions): Promise<Re
 
     // Read again: a review may arrive while the checks were running.
     const comments = await pages<IssueComment>(api, sleep, `repos/${repo}/issues/${pr}/comments`);
-    const review = await trustedReview(sha, comments, (login) => hasPush(api, sleep, repo, login));
+    const review = await trustedReview(sha, comments, (login) => hasPush(api, sleep, repo, login), info.user?.login);
     const verdict = judgeVerdict(sha, comments);
     if (review || verdict) {
       if (!mayWrite(existing, "Review", sha)) report.Review = "kept";
@@ -262,7 +292,7 @@ export async function run(api: Api, sleep: Sleep, opts: AutoOptions): Promise<Re
       }
     }
     if (review) {
-      const decisions = decisionsFrom(info.body);
+      const decisions = info.head.ref?.startsWith("renovate/") ? presetDecisions(info.body) : decisionsFrom(info.body);
       if (!mayWrite(existing, "Decisions", sha)) report.Decisions = "kept";
       else if (!decisions) report.Decisions = "not written: the PR body has no Key Decisions";
       else await put("Decisions", `${MARKER}\n# Decisions at ${sha}\n\nCopied from the PR description.\n\n${decisions}\n`);
