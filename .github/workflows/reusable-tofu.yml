@@ -1,7 +1,7 @@
 name: reusable-tofu
 
 # The one OpenTofu flow for every stack: validate and plan on pull requests, apply on
-# merge to main, refusing deletions. OCI has no plan on pull requests: its keys live
+# merge to main. A plan that deletes or replaces waits for the owner's approval. OCI has no plan on pull requests: its keys live
 # in environments limited to main. Stacks differ only in their directory and in how
 # they authenticate. `<directory>/access`, where present, holds CI's own IAM and is
 # owner-applied.
@@ -133,12 +133,128 @@ jobs:
           # Publishes the counts only, so a reviewer can read the result on the check.
           summary() { grep -E '^(Plan:|No changes\.)' "$RUNNER_TEMP/plan.txt" | sed 's/^/::notice title=tofu plan::/' || true; }
           tofu init -input=false -lockfile=readonly
-          tofu plan -input=false -no-color -lock=false 2>&1 | redact | tee "$RUNNER_TEMP/plan.txt"
+          tofu plan -input=false -no-color -lock=false -out="$RUNNER_TEMP/tfplan" 2>&1 | redact | tee "$RUNNER_TEMP/plan.txt"
           summary
+          destroys="$(tofu show -json "$RUNNER_TEMP/tfplan" | bash scripts/tofu_destroys.sh)"
+          if [ -n "$destroys" ]; then
+            echo "::warning title=destroys::Merging this waits for the owner's approval: $(echo "$destroys" | paste -sd ';')"
+          fi
+
+  destroys:
+    name: destroys
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.enabled && inputs.apply
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      list: ${{ steps.plan.outputs.list }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup mise
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          install_args: opentofu@1.10.10
+      - name: Authenticate to Google Cloud (keyless)
+        if: inputs.cloud == 'gcp'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/${{ secrets.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-tofu/providers/quilombo
+          service_account: ${{ inputs.apply_account }}@${{ secrets.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+      - name: Authenticate to OCI (API key of the environment)
+        if: inputs.cloud == 'oci'
+        env:
+          OCI_API_KEY: ${{ secrets.OCI_API_KEY }}
+          OCI_API_USER_OCID: ${{ secrets.OCI_API_USER_OCID }}
+          OCI_API_FINGERPRINT: ${{ secrets.OCI_API_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+        run: bash infra/oci/ci_login.sh
+      - name: Mint ephemeral GitHub App token
+        id: app-token
+        if: inputs.cloud == 'github' && (vars.TOFU_APP_CLIENT_ID != '' || vars.TOFU_APP_ID != '')
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.TOFU_APP_CLIENT_ID || vars.TOFU_APP_ID }}
+          private-key: ${{ secrets.TOFU_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+      - name: List what the merge would destroy
+        id: plan
+        env:
+          DIR: ${{ inputs.directory }}
+          HOLD: ${{ inputs.hold }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.TOFU_STATE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.TOFU_STATE_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL_S3: ${{ secrets.TOFU_STATE_S3_ENDPOINT }}
+          # Provider inputs. A stack ignores the variables it does not declare.
+          TF_VAR_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          TF_VAR_project_number: ${{ secrets.GCP_PROJECT_NUMBER }}
+          TF_VAR_billing_account_id: ${{ secrets.GCP_BILLING_ACCOUNT_ID }}
+          TF_VAR_budget_id: ${{ secrets.GCP_BUDGET_ID }}
+          TF_VAR_auth: ApiKey
+          TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
+          TF_VAR_namespace: ${{ secrets.OCI_NAMESPACE }}
+          # Keeps raw REST answers out of the public plan output.
+          API_DATA_IS_SENSITIVE: "true"
+          # The github stack: one token for the github and the restapi providers.
+          GITHUB_TOKEN: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
+          REST_API_BEARER: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
+        run: |
+          set -o pipefail
+          tofu() { mise x opentofu@1.10.10 -- tofu -chdir="$DIR" "$@"; }
+          redact() { sed -uE 's/ocid1\.[A-Za-z0-9._-]+/ocid1.REDACTED/g'; }
+          # Publishes the counts only, so a reviewer can read the result on the check.
+          summary() { grep -E '^(Plan:|No changes\.)' "$RUNNER_TEMP/plan.txt" | sed 's/^/::notice title=tofu plan::/' || true; }
+          tofu init -input=false -lockfile=readonly
+          tofu plan -input=false -no-color -out=tfplan 2>&1 | redact | tee "$RUNNER_TEMP/plan.txt"
+          summary
+          destroys="$(tofu show -json tfplan | bash scripts/tofu_destroys.sh)"
+          {
+            echo "list<<DESTROYS"
+            echo "$destroys"
+            echo "DESTROYS"
+          } >> "$GITHUB_OUTPUT"
+          if [ -n "$destroys" ]; then
+            # shellcheck disable=SC2016 # literal backticks for Markdown
+            printf '### This apply destroys or replaces\n\n```\n%s\n```\n' "$destroys" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  approve:
+    name: approve destroy
+    needs: destroys
+    if: needs.destroys.outputs.list != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Waits here for the owner (environment declared in infra/github/environments.tf).
+    environment: destroy-approval
+    permissions:
+      actions: read
+    steps:
+      # GitHub creates a missing environment with no protection: never pass on one.
+      - name: Refuse an environment without a required reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DESTROYS: ${{ needs.destroys.outputs.list }}
+        run: |
+          reviewers="$(gh api "repos/${GITHUB_REPOSITORY}/environments/destroy-approval" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length')"
+          if [ "${reviewers:-0}" -lt 1 ]; then
+            echo "::error::destroy-approval has no required reviewer."
+            exit 1
+          fi
+          printf 'Approved:\n%s\n' "$DESTROYS"
 
   apply:
     name: apply
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.enabled && inputs.apply
+    needs: [destroys, approve]
+    # approve is skipped when nothing is destroyed; a rejected or failed one stops the apply.
+    if: >-
+      !cancelled() && needs.destroys.result == 'success' &&
+      (needs.approve.result == 'success' || (needs.approve.result == 'skipped' && needs.destroys.outputs.list == ''))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: ${{ inputs.environment }}
@@ -179,7 +295,7 @@ jobs:
           client-id: ${{ vars.TOFU_APP_CLIENT_ID || vars.TOFU_APP_ID }}
           private-key: ${{ secrets.TOFU_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-      - name: Plan, refuse deletions, apply
+      - name: Plan and apply
         env:
           DIR: ${{ inputs.directory }}
           HOLD: ${{ inputs.hold }}
@@ -199,6 +315,7 @@ jobs:
           # The github stack: one token for the github and the restapi providers.
           GITHUB_TOKEN: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
           REST_API_BEARER: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
+          APPROVED: ${{ needs.destroys.outputs.list }}
         run: |
           set -o pipefail
           tofu() { mise x opentofu@1.10.10 -- tofu -chdir="$DIR" "$@"; }
@@ -208,9 +325,9 @@ jobs:
           tofu init -input=false -lockfile=readonly
           tofu plan -input=false -no-color -out=tfplan 2>&1 | redact | tee "$RUNNER_TEMP/plan.txt"
           summary
-          deletions="$(tofu show -json tfplan | jq '[.resource_changes[]? | select(.change.actions | index("delete"))] | length')"
-          if [ "$deletions" != "0" ]; then
-            echo "Plan deletes or replaces $deletions resource(s); apply it by hand."
+          destroys="$(tofu show -json tfplan | bash scripts/tofu_destroys.sh)"
+          if [ "$destroys" != "$APPROVED" ]; then
+            echo "What would be destroyed changed since the approval; re-run all jobs."
             exit 1
           fi
           if [ "$HOLD" = "true" ]; then

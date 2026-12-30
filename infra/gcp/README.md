@@ -57,7 +57,7 @@ gcloud billing budgets list --billing-account "$B"
 
 `.github/workflows/tofu-gcp.yml` (flow in `reusable-tofu.yml`, shared with `infra/oci`) uses two keyless accounts, declared in `access/`:
 `ec2-test-plan` (read-only, pull requests) and `ec2-test-apply` (pushes to `main` of this
-workflow only). The apply job stops if the plan deletes or replaces anything.
+workflow only). If the plan deletes or replaces anything, the apply waits for the owner in the `destroy-approval` environment.
 
 **CI cannot apply these; run them by hand:** budget changes, the Workload Identity pool
 and provider, any project role other than `roles/run.developer`, and `access/` itself.
