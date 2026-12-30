@@ -14,7 +14,7 @@ acs:
 anchors:
   - path: scripts/install_pixies.sh
     symbol: install_pixies.sh
-    kind: function
+    kind: file_new
   - path: scripts/evidence_guard.ts
     symbol: assertNoBronzeLeak
     kind: function

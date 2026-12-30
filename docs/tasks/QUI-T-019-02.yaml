@@ -15,6 +15,10 @@ anchors:
 touch:
   - .github/workflows
   - scripts/install_pixies.sh
+  - scripts/emit_run_record.ts
+  - scripts/emit_run_record.test.ts
+  - scripts/install_pixies.test.ts
+  - scripts/pixies_receipt.test.ts
 tests_frozen: []
 verify_commands:
   - bun test

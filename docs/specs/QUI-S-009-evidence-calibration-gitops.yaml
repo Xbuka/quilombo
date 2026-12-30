@@ -25,7 +25,7 @@ out_of_scope:
 anchors:
   - path: scripts/install_pixies.sh
     symbol: install_pixies.sh
-    kind: function
+    kind: file_new
   - path: scripts/evidence_guard.ts
     symbol: assertNoBronzeLeak
     kind: function
@@ -67,7 +67,7 @@ acs:
     layer: schema
     statement: Every emitted receipt validates against run_record/1 and carries no secret, home path or raw Bronze reference
     oracle: Schema validation plus negative fixtures for leaked values
-    recipe: bun test scripts/install_pixies.test.ts
+    recipe: bun test scripts/pixies_receipt.test.ts
     threshold: "100% valid and 0 leaks"
   - id: AC-2
     layer: security

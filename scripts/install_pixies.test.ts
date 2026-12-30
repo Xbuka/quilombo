@@ -15,11 +15,14 @@ describe("install_pixies", () => {
     // A stand-in uname keeps the test on a supported platform wherever it runs.
     writeFileSync(join(bin, "uname"), '#!/bin/sh\n[ "$1" = "-s" ] && echo Linux || echo x86_64\n');
     chmodSync(join(bin, "uname"), 0o755);
-    const run = Bun.spawnSync(["bash", SCRIPT, dest], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
-    expect(run.exitCode).toBe(1);
-    expect(run.stderr.toString()).toContain("checksum mismatch");
-    expect(existsSync(join(dest, "pixies"))).toBe(false);
-    rmSync(bin, { recursive: true, force: true });
-    rmSync(dest, { recursive: true, force: true });
+    try {
+      const run = Bun.spawnSync(["bash", SCRIPT, dest], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+      expect(run.exitCode).toBe(1);
+      expect(run.stderr.toString()).toContain("checksum mismatch");
+      expect(existsSync(join(dest, "pixies"))).toBe(false);
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+      rmSync(dest, { recursive: true, force: true });
+    }
   });
 });
