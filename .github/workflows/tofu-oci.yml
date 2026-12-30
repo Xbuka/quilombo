@@ -1,7 +1,7 @@
 name: tofu
 
 # OCI stack (infra/oci/access is owner-only). Flow: reusable-tofu.yml. Turn it off by
-# setting `enabled` to false.
+# setting `enabled` to false. Every change waits for the owner after the merge.
 on:
   pull_request:
     paths:
@@ -33,4 +33,5 @@ jobs:
       directory: infra/oci
       environment: oci
       enabled: true
+      approve_changes: true
     secrets: inherit

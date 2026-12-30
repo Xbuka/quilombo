@@ -1,7 +1,8 @@
 name: reusable-tofu
 
 # The one OpenTofu flow for every stack: validate on pull requests, apply on merge to
-# main. A plan that deletes or replaces waits for the owner's approval. Credentials are
+# main. A plan that deletes or replaces waits for the owner's approval; with
+# `approve_changes`, any change waits. Credentials are
 # only used by jobs that run from main, in the stack's environment; a manual run from
 # main gives a plan of the github stack without applying. Stacks differ only in their directory and in how
 # they authenticate. `<directory>/access`, where present, holds CI's own IAM and is
@@ -35,6 +36,11 @@ on:
         default: true
       hold:
         description: The apply job stops after the plan.
+        required: false
+        type: boolean
+        default: false
+      approve_changes:
+        description: Every change waits for the owner, not only deletions and replacements
         required: false
         type: boolean
         default: false
@@ -184,11 +190,12 @@ jobs:
           client-id: ${{ vars.TOFU_APP_CLIENT_ID || vars.TOFU_APP_ID }}
           private-key: ${{ secrets.TOFU_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-      - name: List what the merge would destroy
+      - name: List what needs the owner's approval
         id: plan
         env:
           DIR: ${{ inputs.directory }}
           HOLD: ${{ inputs.hold }}
+          GATE: ${{ inputs.approve_changes && 'scripts/tofu_changes.sh' || 'scripts/tofu_destroys.sh' }}
           AWS_ACCESS_KEY_ID: ${{ secrets.TOFU_STATE_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.TOFU_STATE_SECRET_ACCESS_KEY }}
           AWS_ENDPOINT_URL_S3: ${{ secrets.TOFU_STATE_S3_ENDPOINT }}
@@ -214,7 +221,7 @@ jobs:
           tofu init -input=false -lockfile=readonly
           tofu plan -input=false -no-color -out=tfplan 2>&1 | redact | tee "$RUNNER_TEMP/plan.txt"
           summary
-          destroys="$(tofu show -json tfplan | bash scripts/tofu_destroys.sh)"
+          destroys="$(tofu show -json tfplan | bash "$GATE")"
           {
             echo "list<<DESTROYS"
             echo "$destroys"
@@ -222,11 +229,11 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           if [ -n "$destroys" ]; then
             # shellcheck disable=SC2016 # literal backticks for Markdown
-            printf '### This apply destroys or replaces\n\n```\n%s\n```\n' "$destroys" >> "$GITHUB_STEP_SUMMARY"
+            printf '### This apply waits for your approval\n\n```\n%s\n```\n' "$destroys" >> "$GITHUB_STEP_SUMMARY"
           fi
 
   approve:
-    name: approve destroy
+    name: approve
     needs: destroys
     if: needs.destroys.outputs.list != ''
     runs-on: ubuntu-latest
@@ -253,7 +260,7 @@ jobs:
   apply:
     name: apply
     needs: [destroys, approve]
-    # approve is skipped when nothing is destroyed; a rejected or failed one stops the apply.
+    # approve is skipped when nothing needs it; a rejected or failed one stops the apply.
     if: >-
       !cancelled() && needs.destroys.result == 'success' &&
       (needs.approve.result == 'success' || (needs.approve.result == 'skipped' && needs.destroys.outputs.list == ''))
@@ -301,6 +308,7 @@ jobs:
         env:
           DIR: ${{ inputs.directory }}
           HOLD: ${{ inputs.hold }}
+          GATE: ${{ inputs.approve_changes && 'scripts/tofu_changes.sh' || 'scripts/tofu_destroys.sh' }}
           AWS_ACCESS_KEY_ID: ${{ secrets.TOFU_STATE_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.TOFU_STATE_SECRET_ACCESS_KEY }}
           AWS_ENDPOINT_URL_S3: ${{ secrets.TOFU_STATE_S3_ENDPOINT }}
@@ -327,9 +335,9 @@ jobs:
           tofu init -input=false -lockfile=readonly
           tofu plan -input=false -no-color -out=tfplan 2>&1 | redact | tee "$RUNNER_TEMP/plan.txt"
           summary
-          destroys="$(tofu show -json tfplan | bash scripts/tofu_destroys.sh)"
+          destroys="$(tofu show -json tfplan | bash "$GATE")"
           if [ "$destroys" != "$APPROVED" ]; then
-            echo "What would be destroyed changed since the approval; re-run all jobs."
+            echo "What would change differs from what was approved; re-run all jobs."
             exit 1
           fi
           if [ "$HOLD" = "true" ]; then

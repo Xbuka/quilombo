@@ -1,5 +1,5 @@
-# The owner's approval of a destructive apply. reusable-tofu.yml waits in this
-# environment when a plan deletes or replaces something, and refuses to go on if the
+# The owner's approval of an apply. reusable-tofu.yml waits in this environment when a
+# plan deletes or replaces something (any change, for the OCI stack), and refuses to go on if the
 # environment has no required reviewer.
 data "github_user" "owner" {
   username = "EduardoShibukawa"

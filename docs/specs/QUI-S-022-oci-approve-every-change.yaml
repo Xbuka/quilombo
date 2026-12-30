@@ -1,0 +1,47 @@
+schema_version: spec/1
+id: QUI-S-022
+repo: quilombo
+app: ci
+milestone: QUI-M-V1.0
+title: Make every change to the OCI stack wait for the owner before CI applies it
+why: With no plan on pull requests, the owner previewed OCI changes by hand on his Mac. The plan on main can show them and wait for him instead.
+delivery: implemented-unverified
+risk_class: high
+owner_only: true
+depends_on:
+  - QUI-S-015
+  - QUI-S-020
+in_scope:
+  - A workflow input that makes any planned change wait for approval, on for OCI only
+  - The list of changed addresses in the run summary
+out_of_scope:
+  - Credentials on pull requests
+  - The access stack, which the owner applies by hand
+  - The GitHub and GCP stacks, which still wait only for deletions and replacements
+anchors:
+  - path: scripts/tofu_changes.sh
+    symbol: tofu_changes
+    kind: file_new
+  - path: .github/workflows/reusable-tofu.yml
+    symbol: approve_changes
+    kind: config_key
+verify_layers:
+  - unit
+  - ci
+  - security
+acs:
+  - id: AC-1
+    layer: unit
+    statement: Creations, updates, replacements and imports are listed and a plan without changes lists nothing
+    oracle: unit tests on the script
+    recipe: bun test scripts/tofu_changes.test.ts
+    threshold: "100% pass"
+  - id: AC-2
+    layer: ci
+    statement: A merge whose OCI plan has a change applies nothing until the owner approves
+    oracle: the run waits in destroy-approval with the addresses in its summary
+    recipe: merge an OCI change and open the run
+    threshold: "0 applies before approval"
+tasks:
+  - QUI-T-022-01
+updated: "2026-12-30"
