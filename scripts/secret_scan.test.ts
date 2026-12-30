@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -27,7 +27,7 @@ const scan = (mode: string, cwd: string): number =>
 // Built at run time so this file never holds something the scanner reports.
 const fakeHost = ["nas", "lan"].join(".");
 
-describe.skipIf(!gitleaks)("secret-scan.sh", () => {
+describe.skipIf(!gitleaks && !process.env.CI)("secret-scan.sh", () => {
   for (const mode of ["staged", "tree"]) {
     test(`${mode}: passes a clean repo`, () => {
       expect(scan(mode, repo({ "a.txt": "hello\n" }))).toBe(0);
@@ -43,6 +43,26 @@ describe.skipIf(!gitleaks)("secret-scan.sh", () => {
     expect(scan("tree", dir)).not.toBe(0);
     copyFileSync(join(ROOT, ".gitleaks.toml"), join(dir, ".gitleaks.toml"));
     expect(scan("tree", dir)).toBe(0);
+  });
+
+  test("staged: forced colour and a -diff attribute do not hide a leak", () => {
+    const dir = repo({ "a.txt": `host = ${fakeHost}\n`, ".gitattributes": "*.txt -diff\n" });
+    Bun.spawnSync(["git", "-C", dir, "config", "color.ui", "always"]);
+    expect(scan("staged", dir)).not.toBe(0);
+  });
+
+  test("staged: scans the index, not the working copy", () => {
+    const dir = repo({ "a.txt": `host = ${fakeHost}\n` });
+    writeFileSync(join(dir, "a.txt"), "clean\n");
+    expect(scan("staged", dir)).not.toBe(0);
+  });
+
+  test("blocks a tracked file under an ignored directory name", () => {
+    const dir = repo({});
+    mkdirSync(join(dir, "deps"));
+    writeFileSync(join(dir, "deps", "a.txt"), "hello\n");
+    Bun.spawnSync(["git", "-C", dir, "add", "-f", "deps/a.txt"]);
+    expect(scan("tree", dir)).not.toBe(0);
   });
 
   test("rejects an unknown mode", () => {

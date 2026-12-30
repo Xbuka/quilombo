@@ -67,7 +67,6 @@ jobs:
       - name: Run gitleaks CLI (no org license required)
         run: gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
       - name: Run the shared secret check (same command as the Git hook)
-        if: hashFiles('lefthook.yml') != ''
         run: mise x gitleaks@8.28.0 lefthook@2.3.3 -- lefthook run secret-scan
 
   schema-mirror:

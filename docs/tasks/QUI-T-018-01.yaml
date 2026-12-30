@@ -21,6 +21,9 @@ touch:
   - scripts/bootstrap/templates.ts
   - .github/workflows/adlc-check.yml
   - .github/workflows/reusable-bun.yml
+  - .github/workflows/reusable-rust.yml
+  - .github/workflows/reusable-python.yml
+  - .github/workflows/reusable-elixir.yml
   - docs/secrets.md
 tests_frozen: []
 verify_commands:

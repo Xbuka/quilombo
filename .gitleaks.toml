@@ -61,7 +61,7 @@ tags = ["infra", "port"]
 description = "Lockfiles, vendored dependencies, build outputs, caches, and non-secret hash fields"
 regexTarget = "match"
 regexes = [
-  '''"?[a-z0-9_]*(token_hash|sha256|blake3|digest)"\s*:''',
+  '''"[a-z0-9_]*(token_hash|sha256|blake3|digest)"\s*:''',
   '''\b[A-Z0-9_]*_KEY_DIM\b''',
 ]
 paths = [
@@ -71,10 +71,6 @@ paths = [
 
 [[allowlists]]
 description = "Two synthetic tokens in chapeleira's secret-blocking unit test"
-condition = "AND"
-paths = [
-  '''^crates/hkit-core/src/lib\.rs$''',
-]
 regexTarget = "secret"
 regexes = [
   '''^sk-abc1234567890def$''',

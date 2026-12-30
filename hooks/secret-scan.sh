@@ -26,8 +26,32 @@ else
   exit 1
 fi
 
+# A path allowlisted as build output must never hide a tracked file.
+tracked="$(git ls-files -- ':(glob)**/node_modules/**' ':(glob)**/_build/**' ':(glob)**/target/**' \
+  ':(glob)**/deps/**' ':(glob)**/.venv/**' ':(glob)**/.storage/**' ':(glob)**/__pycache__/**')"
+if [ -n "$tracked" ]; then
+  echo "secret-scan: tracked files inside directories the scanner ignores:" >&2
+  echo "$tracked" >&2
+  exit 1
+fi
+
 case "$mode" in
-  staged) exec "$@" git --pre-commit --staged --config "$rules" --no-banner --redact . ;;
+  staged)
+    # Scan the staged files themselves. 'gitleaks git' parses 'git diff' output and
+    # passes when colour is forced on, the diff fails or a path is marked -diff.
+    repo="$PWD"
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT INT TERM
+    git diff --cached --name-only -z --diff-filter=d >"$tmp/list"
+    mkdir "$tmp/tree"
+    git checkout-index -z --stdin --prefix="$tmp/tree/" <"$tmp/list"
+    if [ -f .gitleaksignore ]; then cp .gitleaksignore "$tmp/tree/"; fi
+    cd "$tmp/tree"
+    status=0
+    "$@" detect --no-git --source . --config "$rules" --no-banner --redact || status=$?
+    cd "$repo"
+    exit "$status"
+    ;;
   tree) exec "$@" detect --no-git --source . --config "$rules" --no-banner --redact ;;
   *) echo "secret-scan: unknown mode '$mode'" >&2; exit 2 ;;
 esac

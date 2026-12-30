@@ -14,8 +14,8 @@ on `clone`, so this one command is needed once per clone.
 
 | Where | What runs | Can it be skipped? |
 | --- | --- | --- |
-| `git commit` | gitleaks on the staged changes | Yes: `--no-verify`, `LEFTHOOK=0` or never running `mise install` |
-| Pull request | the `secret-scan` required check (gitleaks on the whole tree) | Not without changing the workflow in the diff |
+| `git commit` | gitleaks on the staged files | Yes: `--no-verify`, `LEFTHOOK=0` or never running `mise install` |
+| Pull request | the `secret-scan` required check (gitleaks on the whole tree) | Only by a change visible in the diff (workflow, rules copy, `.gitleaksignore`, a `gitleaks:allow` comment) |
 | `git push` | GitHub secret scanning push protection (provider tokens only) | Only with an explicit bypass on GitHub |
 
 Push protection knows provider token formats; it does not know the homelab rules (IPs,
@@ -56,7 +56,12 @@ References: [lefthook remotes](https://lefthook.dev/configuration/remotes/),
 
 ## Limits
 
+- `mise install` still succeeds when the hook could not be installed; it only prints a
+  `WARN`. Check with `lefthook check-install`.
 - `lefthook install` refuses to run when `core.hooksPath` is set; unset it or use
   `lefthook install --reset-hooks-path`.
+- The rules are the union of what the repositories allowed before. Build directories
+  (`target`, `deps`, `node_modules` and similar) are skipped, so the script fails if Git
+  tracks a file inside one.
 - The hook runs `gitleaks` through `mise`. A Git client that has neither `mise` nor
   `gitleaks` on `PATH` is blocked, not skipped.
