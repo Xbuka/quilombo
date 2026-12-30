@@ -1,9 +1,11 @@
 name: Reusable Proposal Judge
 
-# Judges ADR and spec text with tempo/saci and publishes the `proposal-judge` commit status.
+# Judges ADR and spec text with tempo/saci and the Antigravity CLI (agy) signed in on the
+# owner's Mac runner, and publishes the `proposal-judge` commit status.
 # Call it from `pull_request_target`: the workflow then comes from the base branch, so a PR
-# cannot edit its own judge or read the key. The PR is never checked out or executed; only
-# the proposal files are fetched, as text, through the API.
+# cannot edit its own judge. The PR is never checked out or executed: a hosted job fetches
+# the proposal files as text, and only that text reaches the Mac. Fork PRs never do.
+# The Mac job runs only when the repository variable PROPOSAL_JUDGE_ENABLED is `true`.
 
 on:
   workflow_call:
@@ -14,33 +16,48 @@ on:
         required: false
         default: "^docs/(adr|specs)/"
       model:
-        description: Gemini model used by the judge
+        description: agy model slug, or `default` for the one set on the Mac
         type: string
         required: false
-        default: "gemini-3.5-flash"
+        default: "default"
       tempo_ref:
         description: Pinned Xbuka/tempo SHA or tag
         type: string
         required: false
-        default: "515b2f9748476ebac45922e35a377f5307fb1a19"
+        default: "5f95979c661569a6786577e63d6cfc9fcf8886a9"
+      rubric:
+        description: Rubric path inside tempo, so another judge (for example of plans) can reuse this
+        type: string
+        required: false
+        default: "evals/saci/rubric.json"
+      runner_labels:
+        description: JSON array of labels of the runner where agy is signed in
+        type: string
+        required: false
+        default: '["self-hosted", "macOS", "ARM64", "agy-judge"]'
 
 permissions:
   contents: read
-  pull-requests: write
-  statuses: write
 
 jobs:
-  judge:
-    name: judge
+  collect:
+    name: collect
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    # Holds GEMINI_API_KEY. Restrict its deployment branches to `main`.
-    environment: proposal-judge
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    outputs:
+      count: ${{ steps.fetch.outputs.count }}
+      bundle: ${{ steps.fetch.outputs.bundle }}
     env:
       GH_TOKEN: ${{ github.token }}
       PR: ${{ github.event.pull_request.number }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Mark the status pending
@@ -57,6 +74,11 @@ jobs:
           set -euo pipefail
           if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
             echo "::error::Fork PRs are not judged, so they cannot pass."
+            exit 1
+          fi
+          # Against another base the file list can hide a proposal, so nothing may pass.
+          if [ "$BASE_REF" != "$DEFAULT_BRANCH" ]; then
+            echo "::error::Only pull requests into the default branch are judged."
             exit 1
           fi
           PR_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}")"
@@ -84,10 +106,41 @@ jobs:
               "repos/${GITHUB_REPOSITORY}/contents/${name}?ref=${HEAD_SHA}" > "proposals/${name}"
             COUNT=$((COUNT + 1))
           done < files.tsv
+          # The Mac's disk ignores case: two such names would overwrite each other there.
+          if [ -n "$(cd proposals && find . -type f | tr '[:upper:]' '[:lower:]' | sort | uniq -d)" ]; then
+            echo "::error::Two proposals differ only in letter case."
+            exit 1
+          fi
+          BUNDLE=""
+          if [ "$COUNT" -gt 0 ]; then
+            BUNDLE="$(tar -czf - -C proposals . | base64 -w0)"
+            if [ "${#BUNDLE}" -gt 500000 ]; then
+              echo "::error::The proposals are too large to judge."
+              exit 1
+            fi
+          fi
           echo "count=${COUNT}" >> "$GITHUB_OUTPUT"
+          echo "bundle=${BUNDLE}" >> "$GITHUB_OUTPUT"
+
+  judge:
+    name: judge
+    needs: collect
+    if: >-
+      needs.collect.outputs.count != '0' &&
+      vars.PROPOSAL_JUDGE_ENABLED == 'true' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ fromJSON(inputs.runner_labels) }}
+    timeout-minutes: 30
+    # No write scope here: this job reads untrusted text on a personal machine.
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
+    steps:
+      - name: Mask home path in log
+        run: echo "::add-mask::$HOME"
 
       - name: Checkout tempo (pinned)
-        if: steps.fetch.outputs.count != '0'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Xbuka/tempo
@@ -96,37 +149,71 @@ jobs:
           persist-credentials: false
 
       - name: Setup mise
-        if: steps.fetch.outputs.count != '0'
         uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           working_directory: tempo
           install_args: python@3.13 uv@latest
 
       - name: Judge the proposals
-        id: judge
-        if: steps.fetch.outputs.count != '0'
         shell: bash
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          BUNDLE: ${{ needs.collect.outputs.bundle }}
           MODEL: ${{ inputs.model }}
+          RUBRIC: ${{ inputs.rubric }}
         run: |
-          ROOT="$PWD"
+          set -euo pipefail
+          export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin"
+          if ! command -v agy >/dev/null; then
+            echo "::error::agy is not on the runner's PATH."
+            exit 2
+          fi
+          WORK="$(mktemp -d "${RUNNER_TEMP}/judge.XXXXXX")"
+          echo "JUDGE_WORK=${WORK}" >> "$GITHUB_ENV"
+          mkdir "$WORK/proposals"
+          printf '%s' "$BUNDLE" | base64 --decode | tar -xzf - -C "$WORK/proposals"
           cd tempo
           uv run --frozen tempo-judge-proposal \
-            --rubric evals/saci/rubric.json \
-            --proposals "$ROOT/proposals" \
+            --rubric "$RUBRIC" \
+            --proposals "$WORK/proposals" \
             --model "$MODEL" \
-            --out "$ROOT/verdict.md"
+            --out "$WORK/verdict.md"
 
+      - name: Hand over the verdict
+        id: verdict
+        if: always() && env.JUDGE_WORK != ''
+        shell: bash
+        run: |
+          if [ -f "$JUDGE_WORK/verdict.md" ]; then
+            echo "verdict=$(head -c 60000 "$JUDGE_WORK/verdict.md" | base64 | tr -d '\n')" >> "$GITHUB_OUTPUT"
+          fi
+
+  report:
+    name: report
+    needs: [collect, judge]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pull-requests: write
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      COUNT: ${{ needs.collect.outputs.count }}
+      COLLECT: ${{ needs.collect.result }}
+      JUDGE: ${{ needs.judge.result }}
+      VERDICT: ${{ needs.judge.outputs.verdict }}
+    steps:
       - name: Publish the verdict
-        if: always() && steps.fetch.outputs.count != '0' && steps.judge.outcome != 'skipped'
+        if: always() && needs.judge.outputs.verdict != ''
         shell: bash
         run: |
           set -euo pipefail
-          [ -f verdict.md ] || echo "## Proposal judge: no verdict, see the run log." > verdict.md
           MARKER="<!-- proposal-judge -->"
           # shellcheck disable=SC2016 # literal backticks for Markdown
-          { echo "$MARKER"; head -c 60000 verdict.md; printf '\n\nHead `%s`. [Run](%s).\n' "$HEAD_SHA" "$RUN_URL"; } > comment.md
+          { echo "$MARKER"; printf '%s' "$VERDICT" | base64 --decode; printf '\n\nHead `%s`. [Run](%s).\n' "$HEAD_SHA" "$RUN_URL"; } > comment.md
           cat comment.md >> "$GITHUB_STEP_SUMMARY"
           ID="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments?per_page=100" \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | .id" | sed -n 1p)"
@@ -139,16 +226,14 @@ jobs:
       - name: Publish the status
         if: always()
         shell: bash
-        env:
-          JOB_STATUS: ${{ job.status }}
-          COUNT: ${{ steps.fetch.outputs.count }}
         run: |
-          if [ "$JOB_STATUS" = "success" ] && [ "$COUNT" = "0" ]; then
+          STATE=failure DESC="Rejected or not judged, see the run"
+          if [ "$COLLECT" = "success" ] && [ "$COUNT" = "0" ]; then
             STATE=success DESC="No proposal in this PR"
-          elif [ "$JOB_STATUS" = "success" ]; then
+          elif [ "$COLLECT" = "success" ] && [ "$JUDGE" = "success" ]; then
             STATE=success DESC="${COUNT} proposal(s) passed"
-          else
-            STATE=failure DESC="Rejected or not judged, see the run"
+          elif [ "$COLLECT" = "success" ] && [ "$JUDGE" = "skipped" ]; then
+            DESC="Judge is not enabled here, nothing was approved"
           fi
           gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" -f state="$STATE" \
             -f context=proposal-judge -f description="$DESC" -f target_url="$RUN_URL" >/dev/null

@@ -17,6 +17,15 @@ resource "github_repository" "boiuna" {
   auto_init        = each.value.seed_license ? true : null
   license_template = each.value.seed_license ? "apache-2.0" : null
 
+  security_and_analysis {
+    secret_scanning {
+      status = "enabled"
+    }
+    secret_scanning_push_protection {
+      status = "enabled"
+    }
+  }
+
   lifecycle {
     prevent_destroy = true
     ignore_changes  = [auto_init, license_template]
