@@ -39,7 +39,8 @@ hostnames, host:port URLs). Those are enforced by the first two barriers.
    `cp` command printed by `mise run secret-scan`, and open a pull request.
 
 `lefthook` pins remotes by branch or tag only (a commit SHA fails to clone), which is why
-this uses a tag. Nothing on GitHub protects that tag from being moved yet.
+this uses a tag. A ruleset (`protect-secrets-tags`, in `infra/github/rulesets.tf`) refuses
+moving or deleting any `secrets-v*` tag.
 
 ## Why this shape
 
