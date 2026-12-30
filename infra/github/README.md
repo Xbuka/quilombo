@@ -105,3 +105,15 @@ tofu apply
 - `prevent_destroy = true` protects every repository from accidental deletion.
 - Public repos retain free GitHub-hosted Actions minutes and rulesets on the Free plan.
 - Org-level self-hosted runner groups are scheduled for `v0.2` / `v0.3`.
+
+## Author app of agent pull requests (`LAG-ADR-021`)
+
+`agent-pr.yml` opens the pull request of a pushed `claude/**` or `agent/**` branch with an app,
+so the owner can approve it. Owner-only setup:
+
+1. Create the app `boiuna-author` in `Xbuka`: no webhook; **Contents** and **Pull requests** read
+   and write; installed on all repositories. Generate a private key.
+2. Apply this stack, which declares the `agent-pr` environment (only `main` may use it).
+3. With the 1Password CLI signed in, store the key, which never goes into the OpenTofu state
+   or a file on disk:
+   `for r in lago quilombo chapeleira escarlate tempo capoeira paje .github; do op document get "boiuna.xbuka.github.author-app xbuka" --vault BOIUNA | gh secret set AUTHOR_APP_PRIVATE_KEY --repo "Xbuka/$r" --env agent-pr; done`

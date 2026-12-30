@@ -87,7 +87,7 @@ check "stack_environments_main_only" {
   assert {
     condition = alltrue(flatten([
       for env in data.github_repository_environment_deployment_policies.stack :
-      [for rule in env.policies : rule.pattern == "main"]
+      [for rule in env.policies : rule.pattern == "main" && rule.type == "branch"]
     ]))
     error_message = "A stack environment also accepts a rule other than main: ${jsonencode({
       for name, env in data.github_repository_environment_deployment_policies.stack :
