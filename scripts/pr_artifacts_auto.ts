@@ -6,7 +6,8 @@
  *   Contract   rendered from the YAML contracts of the milestone the PR touches or names
  *   Proof      the check runs and commit statuses of the HEAD SHA, only when all of them passed
  *   Review     copy of the latest trusted rubric review comment for HEAD, followed by the
- *              proposal judge's verdict for HEAD when there is one
+ *              proposal judge's verdict for HEAD when there is one. A verdict alone is marked
+ *              judge-only, which `pr-artifacts` does not count as the Review
  *   Decisions  copy of the "Key Decisions" text of the PR body, once that review exists
  *
  * `--review-only` writes Review and Decisions alone, without waiting for checks.
@@ -18,7 +19,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { call, ghApi, publish, type Api, type LeakScanner, type Sleep } from "./pr_artifacts";
-import { hasWrite, trustedReviews } from "./pr_artifacts_check";
+import { hasWrite, JUDGE_ONLY, trustedReviews } from "./pr_artifacts_check";
 import { renderContractMarkdown } from "./render_pr_artifacts";
 
 export const MARKER = "<!-- pr-artifacts:ci -->";
@@ -247,9 +248,18 @@ export async function run(api: Api, sleep: Sleep, opts: AutoOptions): Promise<Re
     const review = await trustedReview(sha, comments, (login) => hasPush(api, sleep, repo, login));
     const verdict = judgeVerdict(sha, comments);
     if (review || verdict) {
-      const parts = [review ?? `# Review at ${sha}\n\nNo rubric review of this commit yet.`, verdict].filter(Boolean);
       if (!mayWrite(existing, "Review", sha)) report.Review = "kept";
-      else await put("Review", `${MARKER}\n${parts.join("\n\n")}\n`);
+      else {
+        const judgeOnly = `${MARKER}\n${JUDGE_ONLY}\n# Review at ${sha}\n\nNo rubric review of this commit yet.\n\n${verdict}\n`;
+        await put("Review", review ? `${MARKER}\n${[review, verdict].filter(Boolean).join("\n\n")}\n` : judgeOnly);
+        // The verdict is model text: when it gets the file refused, it must not take the review with it.
+        if (verdict && report.Review !== "published") {
+          const reason = report.Review.replace(/^failed: /, "");
+          if (review) await put("Review", `${MARKER}\n${review}\n`);
+          else report.Review = `not written: ${reason}`;
+          report.Judge = `not written: ${reason}`;
+        }
+      }
     }
     if (review) {
       const decisions = decisionsFrom(info.body);

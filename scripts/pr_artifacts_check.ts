@@ -29,6 +29,7 @@ export interface Artifact {
   name: string;
   type: string;
   commit_oid: string | null;
+  body?: string | null;
 }
 export interface Commit {
   sha: string;
@@ -41,6 +42,8 @@ export interface Result {
 }
 
 export const CONTEXT = "pr-artifacts";
+/** Marks a Review artifact that holds the proposal judge's verdict and no rubric review. */
+export const JUDGE_ONLY = "<!-- pr-artifacts:judge-only -->";
 const CONTRACT_PATH = /^docs\/(?:.+\/)?(?:specs|tasks|milestones)\/.*\.ya?ml$|^docs\/(?:.+\/)?specs\/|^intents\/.+\.spec\.md$/;
 const RUBRIC_HEADER = /^#{1,3}\s*Review:\s*rubric v\d+/m;
 const REVIEWED_SHA = /Reviewed SHA `([0-9a-f]{7,40})`/;
@@ -95,7 +98,9 @@ export function evaluate(
   const changesContract = (pr.files ?? []).some((f) => CONTRACT_PATH.test(f.filename));
   const requiresContractAndProof = managedBranch || changesContract;
   const prShas = new Set(commits.map((c) => c.sha));
-  const named = (n: string) => artifacts.filter((a) => a.name === n);
+  // Only the second line counts, where CI writes it: a rubric review quoting the marker still counts.
+  const judgeOnly = (a: Artifact) => a.name === "Review" && a.body?.split("\n")[1] === JUDGE_ONLY;
+  const named = (n: string) => artifacts.filter((a) => a.name === n && !judgeOnly(a));
   const pinnedTo = (n: string, ok: (sha: string) => boolean, type?: string) =>
     named(n).some((a) => a.commit_oid !== null && ok(a.commit_oid) && (!type || a.type === type));
   const missing: string[] = [];

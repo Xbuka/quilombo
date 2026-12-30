@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Api, Response } from "./pr_artifacts";
+import { evaluate } from "./pr_artifacts_check";
 import { decisionsFrom, MARKER, milestoneFor, run, settledChecks, type Check } from "./pr_artifacts_auto";
 
 const HEAD = "1111111111111111111111111111111111111111";
@@ -138,5 +139,34 @@ describe("pr_artifacts_auto proposal judge", () => {
       expect(await only(fake.api)).toEqual({});
       expect(fake.written.size).toBe(0);
     }
+  });
+
+  const bad = (sha: string) => ({
+    body: `<!-- proposal-judge -->\nsrc=https://example.com/x\n\nHead \`${sha}\`. [Run](u).\n`,
+    user: { login: "github-actions[bot]" },
+  });
+
+  test("publishes the review alone when the verdict gets the file refused", async () => {
+    const both = fakeApi({ comments: [review("owner"), bad(HEAD)] });
+    const report = await only(both.api);
+    expect(report.Review).toBe("published");
+    expect(report.Judge).toStartWith("not written: refused");
+    expect(both.written.get("Review")).not.toContain("example.com");
+    const alone = fakeApi({ comments: [bad(HEAD)] });
+    expect((await only(alone.api)).Review).toStartWith("not written: refused");
+    expect(alone.written.size).toBe(0);
+  });
+
+  test("does not let a verdict alone satisfy the Review rule", async () => {
+    const fake = fakeApi({ comments: [verdict("github-actions[bot]", HEAD)] });
+    await only(fake.api);
+    const pr = { number: 1, body: "", head: { sha: HEAD, ref: "x" }, labels: [] };
+    const artifacts = ["Review", "Decisions"].map((name) => ({
+      name,
+      type: "markdown",
+      commit_oid: HEAD,
+      body: name === "Review" ? fake.written.get("Review") : `${MARKER}\n`,
+    }));
+    expect(evaluate(pr, [review("owner")], artifacts, []).missing).toEqual(["Review"]);
   });
 });
