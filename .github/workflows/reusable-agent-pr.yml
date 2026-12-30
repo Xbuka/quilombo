@@ -1,7 +1,7 @@
 # Opens the pull request of a pushed agent branch with the author app, so the owner is not the
 # author and can approve it (LAG-ADR-021). Call it from a workflow_run workflow: it then runs
 # from the default branch. The branch is never checked out or executed; its commit text is data.
-# Does nothing until app_client_id is filled in below (a public identifier). The private key is the secret
+# app_client_id below is a public identifier; an empty one keeps the workflow off. The private key is the secret
 # AUTHOR_APP_PRIVATE_KEY of the caller's `agent-pr` environment, which only `main` may use.
 name: reusable-agent-pr
 
@@ -17,9 +17,9 @@ on:
         required: true
         type: string
       app_client_id:
-        description: Client id of the author app. Empty keeps the workflow off.
+        description: Client id of boiuna-author. Empty keeps the workflow off.
         required: false
-        default: ""
+        default: "Iv23liDmBvgg7Q48d3Wn"
         type: string
 
 permissions: {}
