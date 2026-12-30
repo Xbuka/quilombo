@@ -10,8 +10,7 @@ OpenTofu for the OCI side of the encrypted off-host backup, in two stacks:
 IAM stays with the owner because whoever writes OCI policies can grant themselves
 anything in their scope. The flow is the one of `infra/gcp` (`reusable-tofu.yml`):
 validate on pull requests (no plan for OCI, see Access), apply on merge, deletions refused. Nothing runs until the
-`enabled` input of `tofu-oci.yml` is `true`, which it is. While that file sets
-`hold: true`, the apply job stops after its plan.
+`enabled` input of `tofu-oci.yml` is `true`, which it is.
 
 ## Access
 
