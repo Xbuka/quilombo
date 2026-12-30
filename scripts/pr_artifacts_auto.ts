@@ -21,7 +21,6 @@ import { renderContractMarkdown } from "./render_pr_artifacts";
 export const MARKER = "<!-- pr-artifacts:ci -->";
 export const SELF_CHECKS = ["pr-artifacts", "pr-artifacts-publish"];
 const PASSED = new Set(["success", "skipped", "neutral"]);
-const TRUSTED_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 const TRUSTED_BOTS = new Set(["claude[bot]"]);
 
 export interface Check {
@@ -32,7 +31,6 @@ export interface Check {
 
 export interface IssueComment {
   body: string | null;
-  author_association?: string;
   user?: { login?: string };
 }
 
@@ -67,13 +65,29 @@ export function renderProof(sha: string, checks: Check[]): string {
   ].join("\n");
 }
 
-export function trustedReview(head: string, comments: IssueComment[]): string | null {
-  const found = comments.filter(
-    (c) =>
-      (TRUSTED_ASSOCIATIONS.has(c.author_association ?? "") || TRUSTED_BOTS.has(c.user?.login ?? "")) &&
-      reviewedHead(head, [c]),
-  );
-  return found.at(-1)?.body ?? null;
+/**
+ * The latest rubric review of `head` written by someone who can push. `author_association` is not
+ * used: the workflow token sees a private organization member as an outsider.
+ */
+export async function trustedReview(
+  head: string,
+  comments: IssueComment[],
+  canPush: (login: string) => Promise<boolean>,
+): Promise<string | null> {
+  for (const c of comments.filter((c) => reviewedHead(head, [c])).reverse()) {
+    const login = c.user?.login ?? "";
+    if (TRUSTED_BOTS.has(login) || (/^[\w-]+$/.test(login) && (await canPush(login)))) return c.body;
+  }
+  return null;
+}
+
+export async function hasPush(api: Api, sleep: Sleep, repo: string, login: string): Promise<boolean> {
+  try {
+    const res = await call(api, sleep, "GET", `repos/${repo}/collaborators/${login}/permission`);
+    return ["admin", "write"].includes((res.json as { permission?: string }).permission ?? "");
+  } catch {
+    return false;
+  }
 }
 
 /** The "Key Decisions" bullet of the PR template, or a `## Decisions` section. */
@@ -216,7 +230,7 @@ export async function run(api: Api, sleep: Sleep, opts: AutoOptions): Promise<Re
 
     // Read again: a review may arrive while the checks were running.
     const comments = await pages<IssueComment>(api, sleep, `repos/${repo}/issues/${pr}/comments`);
-    const review = trustedReview(sha, comments);
+    const review = await trustedReview(sha, comments, (login) => hasPush(api, sleep, repo, login));
     if (review) {
       if (!mayWrite(existing, "Review", sha)) report.Review = "kept";
       else await put("Review", `${MARKER}\n${review}\n`);
