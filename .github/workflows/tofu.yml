@@ -1,4 +1,4 @@
-name: opentofu
+name: tofu
 
 # GitHub organization stack (infra/github). Flow: reusable-tofu.yml. A merge applies only
 # while the variable TOFU_APPLY_ENABLED is true.
@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   tofu:
-    name: tofu-github
+    name: github
     permissions:
       contents: read
       id-token: write
