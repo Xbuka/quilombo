@@ -2,7 +2,7 @@
 
 Declarative OpenTofu configuration managing all eight public Boiuna repositories,
 `main` branch rulesets, Plane 2 lease/executor labels, fork pull request workflow
-approval, and who may open pull requests.
+approval, who may open pull requests, and secret scanning with push protection.
 
 > **Owner-only boundary:** `tofu apply` requires org admin credentials and explicit owner
 > approval. Never commit `.tfstate`, private keys, tokens, or `.tfvars` with secrets.
