@@ -1,15 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Api, Response } from "./pr_artifacts";
-import { decisionsFrom, MARKER, milestoneFor, run, settledChecks, trustedReview, type Check } from "./pr_artifacts_auto";
+import { decisionsFrom, MARKER, milestoneFor, run, settledChecks, type Check } from "./pr_artifacts_auto";
 
 const HEAD = "1111111111111111111111111111111111111111";
 const ROOT = join(import.meta.dir, "..");
 const noSleep = async () => {};
-const review = (association: string) => ({
+const review = (login: string) => ({
   body: `### Review: rubric v1\nReviewed SHA \`${HEAD}\``,
-  author_association: association,
-  user: { login: "someone" },
+  user: { login },
 });
 
 interface Fake {
@@ -28,6 +27,7 @@ function fakeApi(fake: Fake): { api: Api; written: Map<string, string> } {
       return ok({});
     }
     if (path.includes("/artifacts")) return ok(fake.artifacts ?? []);
+    if (path.includes("/collaborators/")) return ok({ permission: path.includes("/owner/") ? "admin" : "read" });
     if (path.includes("/check-runs")) {
       return ok({
         check_runs: [
@@ -73,11 +73,13 @@ describe("pr_artifacts_auto", () => {
   });
 
   test("mirrors Review and Decisions only for a trusted review of HEAD", async () => {
-    const trusted = fakeApi({ comments: [review("OWNER")] });
+    const trusted = fakeApi({ comments: [review("owner")] });
     await auto(trusted.api);
     expect(trusted.written.get("Review")).toContain("Reviewed SHA");
     expect(trusted.written.get("Decisions")).toContain("Poll the checks.");
-    expect(trustedReview(HEAD, [review("NONE")])).toBeNull();
+    const outsider = fakeApi({ comments: [review("outsider")] });
+    await auto(outsider.api);
+    expect(outsider.written.has("Review")).toBe(false);
   });
 
   test("does nothing on a fork", async () => {
