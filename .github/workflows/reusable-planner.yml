@@ -225,10 +225,6 @@ jobs:
         env:
           CONTEXT: ${{ needs.collect.outputs.context }}
           PROPOSED: ${{ needs.model.outputs.proposed }}
-          BRANCH: ${{ needs.collect.outputs.branch }}
-          SHA: ${{ needs.collect.outputs.sha }}
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.issue.number }}
         run: |
           set -euo pipefail
           printf '%s' "$CONTEXT" | base64 --decode > context.json

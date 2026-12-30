@@ -151,11 +151,15 @@ export function recordAnswers(adr: string, context: Context): string {
 }
 
 export function apply(dir: string, context: Context, files: File[]): string[] {
-  const errors = check(dir, context, files);
+  let errors = check(dir, context, files);
   if (errors.length > 0) return errors;
-  for (const { path, content } of files) {
+  // The answer lines rewrite the ADR, so the rewritten text has to pass the same rules.
+  const final = files.map((f) => (f.path === context.adr_path ? { ...f, content: recordAnswers(f.content, context) } : f));
+  errors = check(dir, context, final);
+  if (errors.length > 0) return errors;
+  for (const { path, content } of final) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), path === context.adr_path ? recordAnswers(content, context) : content, "utf8");
+    writeFileSync(join(dir, path), content, "utf8");
   }
   return [];
 }
