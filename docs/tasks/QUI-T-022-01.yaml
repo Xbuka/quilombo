@@ -18,6 +18,8 @@ touch:
   - .github/workflows/tofu-oci.yml
   - scripts/tofu_changes.sh
   - scripts/tofu_changes.test.ts
+  - scripts/e2e/tofu_destroy.sh
+  - docs/milestones/v1.0.yaml
   - infra/oci/README.md
 tests_frozen: []
 verify_commands:

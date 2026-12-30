@@ -230,6 +230,10 @@ jobs:
           if [ -n "$destroys" ]; then
             # shellcheck disable=SC2016 # literal backticks for Markdown
             printf '### This apply waits for your approval\n\n```\n%s\n```\n' "$destroys" >> "$GITHUB_STEP_SUMMARY"
+            # With every change gated, the approver also reads the redacted plan.
+            if [ "$GATE" = scripts/tofu_changes.sh ]; then
+              printf '\n~~~\n%s\n~~~\n' "$(cat "$RUNNER_TEMP/plan.txt")" >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
 
   approve:
@@ -339,6 +343,14 @@ jobs:
           if [ "$destroys" != "$APPROVED" ]; then
             echo "What would change differs from what was approved; re-run all jobs."
             exit 1
+          fi
+          # A run approved late, or re-run, must not undo a newer merge of this stack.
+          if [ "$GATE" = scripts/tofu_changes.sh ]; then
+            git fetch -q --depth=1 origin main
+            if ! git diff --quiet HEAD FETCH_HEAD -- "$DIR"; then
+              echo "main has a newer version of $DIR: approve its run instead."
+              exit 1
+            fi
           fi
           if [ "$HOLD" = "true" ]; then
             echo "::notice title=tofu apply::Held after the plan."

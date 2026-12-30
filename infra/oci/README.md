@@ -26,9 +26,14 @@ long-lived cloud keys in GitHub, which `ADR-011` wanted to avoid (`LAG-ADR-013`)
 
 **No plan on pull requests for this stack.** Credentials are used only by jobs that run
 from `main`, so pull requests validate. After the merge the run plans on `main`. If the plan
-would create, change, import, replace or delete anything, it lists the addresses in the run
-summary and waits in the `destroy-approval` environment. Approve it from the run page
+would create, change, import, move, replace or delete anything, it shows the addresses and
+the plan in the run summary and waits in the `destroy-approval` environment. Approve it from the run page
 ("Review deployments"), on the web or the phone. A plan with no change needs nothing.
+An approval holds only for what was shown: the apply stops if the values differ or if
+`main` already has a newer version of the stack.
+
+The wait is a step of the workflow, not a wall: a merged change to the workflow or to
+`scripts/tofu_changes.sh` can remove it, so read those in the pull request.
 
 **What `apply` could do if a bad change were merged and approved:** make a bucket public, move it to
 another compartment it has rights on, or change its settings. It has no permission to

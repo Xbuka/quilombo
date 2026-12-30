@@ -32,7 +32,7 @@ verify_layers:
 acs:
   - id: AC-1
     layer: unit
-    statement: Creations, updates, replacements and imports are listed and a plan without changes lists nothing
+    statement: Creations, updates, replacements, imports, moves and outputs are listed, other values change the digest, a plan without changes lists nothing and input that is not a plan fails
     oracle: unit tests on the script
     recipe: bun test scripts/tofu_changes.test.ts
     threshold: "100% pass"
