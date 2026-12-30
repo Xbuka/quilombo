@@ -1,0 +1,48 @@
+schema_version: spec/1
+id: QUI-S-011
+repo: quilombo
+app: deploy
+milestone: QUI-M-V0.4
+title: Deploy Port, container adapters and swap test
+why: The live provider of the EC-2 test must be replaceable, so deploy and rollback are proven against a port with no cloud account first.
+delivery: verified
+risk_class: medium
+owner_only: false
+depends_on:
+  - QUI-S-010
+in_scope:
+  - Deploy Port with Compose and plain OCI adapters
+  - Deploy, rollback by previous image digest and adapter swap rehearsal with OTLP trace receipt
+  - deploy_smoke_receipt/1 mirror and validator support for its conditional rules
+  - GHCR publish of the bootstrap sample image from main
+out_of_scope:
+  - Cloud Run adapter, live deploy and ec2_pass receipt
+anchors:
+  - path: scripts/deploy/port.ts
+    symbol: DeployAdapter
+    kind: interface
+  - path: scripts/deploy/rehearse.ts
+    symbol: rehearse
+    kind: function
+  - path: scripts/deploy_rehearsal.ts
+    symbol: buildReceipt
+    kind: function
+verify_layers:
+  - unit
+  - schema
+acs:
+  - id: AC-1
+    layer: unit
+    statement: Rollback restores the previous image and the same image passes on a second adapter
+    oracle: bun test
+    recipe: bun test scripts/deploy.test.ts
+    threshold: "0 failures"
+  - id: AC-2
+    layer: schema
+    statement: A local rehearsal is never accepted as ec2_pass
+    oracle: validator reports an issue
+    recipe: bun test scripts/deploy.test.ts
+    threshold: "100% of negative fixtures rejected"
+tasks:
+  - QUI-T-011-01
+updated: "2026-12-29"

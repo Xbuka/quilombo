@@ -1,108 +1,37 @@
 name: opentofu
 
+# GitHub organization stack (infra/github). Flow: reusable-tofu.yml. A merge applies only
+# while the variable TOFU_APPLY_ENABLED is true.
 on:
   pull_request:
     paths:
       - "infra/github/**"
       - ".github/workflows/tofu.yml"
+      - ".github/workflows/reusable-tofu.yml"
   push:
     branches:
       - main
     paths:
-      - "infra/github/**"
+      - "infra/github/*.tf"
+      - "infra/github/*.json"
+      - "infra/github/.terraform.lock.hcl"
   workflow_dispatch:
 
 permissions:
   contents: read
-  pull-requests: read
-
-concurrency:
-  group: opentofu-github-org
-  cancel-in-progress: false
 
 jobs:
-  validate-and-plan:
-    name: tofu-validate-plan
-    if: github.event_name != 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Setup mise
-        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
-        with:
-          install_args: opentofu@1.10.10
-      - name: Format and validate OpenTofu
-        run: |
-          mise x opentofu@1.10.10 -- tofu fmt -check -recursive infra/github
-          mise x opentofu@1.10.10 -- tofu -chdir=infra/github init -backend=false
-          mise x opentofu@1.10.10 -- tofu -chdir=infra/github validate
-      - name: Mint ephemeral GitHub App token
-        id: app-token
-        if: vars.TOFU_APP_CLIENT_ID != '' || vars.TOFU_APP_ID != ''
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.TOFU_APP_CLIENT_ID || vars.TOFU_APP_ID }}
-          private-key: ${{ secrets.TOFU_APP_PRIVATE_KEY }}
-          owner: Xbuka
-      - name: Plan against GitHub org (when App credentials and state backend are configured)
-        env:
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.TOFU_STATE_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.TOFU_STATE_SECRET_ACCESS_KEY }}
-          AWS_ENDPOINT_URL_S3: ${{ secrets.TOFU_STATE_S3_ENDPOINT }}
-        run: |
-          if [ -z "$GITHUB_TOKEN" ]; then
-            echo "NOTICE: neither TOFU_APP_ID/TOFU_APP_PRIVATE_KEY nor TOFU_GITHUB_TOKEN configured; skipping live tofu plan."
-            exit 0
-          fi
-          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$AWS_ENDPOINT_URL_S3" ]; then
-            echo "NOTICE: OCI remote state secrets (TOFU_STATE_ACCESS_KEY_ID, TOFU_STATE_SECRET_ACCESS_KEY, TOFU_STATE_S3_ENDPOINT) not configured; skipping live tofu plan."
-            exit 0
-          fi
-          mise x opentofu@1.10.10 -- tofu -chdir=infra/github init
-          mise x opentofu@1.10.10 -- tofu -chdir=infra/github plan -no-color
-
-  apply:
-    name: tofu-apply
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.TOFU_APPLY_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    environment: github-org
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Setup mise
-        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
-        with:
-          install_args: opentofu@1.10.10
-      - name: Mint ephemeral GitHub App token
-        id: app-token
-        if: vars.TOFU_APP_CLIENT_ID != '' || vars.TOFU_APP_ID != ''
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.TOFU_APP_CLIENT_ID || vars.TOFU_APP_ID }}
-          private-key: ${{ secrets.TOFU_APP_PRIVATE_KEY }}
-          owner: Xbuka
-      - name: Apply OpenTofu (when App credentials and state backend are configured)
-        env:
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.TOFU_STATE_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.TOFU_STATE_SECRET_ACCESS_KEY }}
-          AWS_ENDPOINT_URL_S3: ${{ secrets.TOFU_STATE_S3_ENDPOINT }}
-        run: |
-          if [ -z "$GITHUB_TOKEN" ]; then
-            echo "NOTICE: neither TOFU_APP_ID/TOFU_APP_PRIVATE_KEY nor TOFU_GITHUB_TOKEN configured; skipping live tofu apply."
-            exit 0
-          fi
-          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$AWS_ENDPOINT_URL_S3" ]; then
-            echo "NOTICE: OCI remote state secrets (TOFU_STATE_ACCESS_KEY_ID, TOFU_STATE_SECRET_ACCESS_KEY, TOFU_STATE_S3_ENDPOINT) not configured; skipping live tofu apply."
-            exit 0
-          fi
-          mise x opentofu@1.10.10 -- tofu -chdir=infra/github init
-          mise x opentofu@1.10.10 -- tofu -chdir=infra/github apply -auto-approve -no-color
+  tofu:
+    name: tofu-github
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/reusable-tofu.yml
+    with:
+      name: github
+      cloud: github
+      directory: infra/github
+      environment: github-org
+      enabled: true
+      apply: ${{ vars.TOFU_APPLY_ENABLED == 'true' }}
+    secrets: inherit

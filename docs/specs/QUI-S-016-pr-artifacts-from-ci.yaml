@@ -15,6 +15,7 @@ in_scope:
   - Write Proof from the check runs and commit statuses of the HEAD SHA when all of them passed
   - Copy the trusted rubric review comment into Review and the Key Decisions text into Decisions
   - Never replace an artifact that someone else published for the same commit
+  - Count a rubric review only when its author can push, and keep unrelated comments from cancelling a publish
 out_of_scope:
   - Writing any review verdict or decision from CI
   - Bench A-B and proof of anything run outside CI
@@ -46,4 +47,5 @@ acs:
     threshold: "0 manual publications"
 tasks:
   - QUI-T-016-01
+  - QUI-T-016-02
 updated: "2026-12-30"

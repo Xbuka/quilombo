@@ -13,8 +13,10 @@ in_scope:
   - OpenTofu for the Google Cloud resources of the EC-2 test (ADR-010), adopted by import
   - Plan on pull requests and apply on merge for that stack
   - Guided bootstrap CLI and skill for new stacks and Legacy SoT onboarding
+  - Deploy Port, container adapters, swap test and rollback without a cloud account
+  - Cloud Run adapter for the Deploy Port, without a live deploy
 out_of_scope:
-  - Deploy Port, adapters, live deploy and ec2_pass receipt, tracked by their own specs
+  - Live deploy and ec2_pass receipt (issue 23)
 exit_criteria:
   - id: EC-1
     statement: The first plan against the existing Google Cloud resources only imports them
@@ -31,6 +33,8 @@ specs:
   - QUI-S-012
   - QUI-S-013
   - QUI-S-010
+  - QUI-S-011
+  - QUI-S-014
 status: active
 related:
   - docs/intent.md
