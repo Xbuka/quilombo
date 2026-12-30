@@ -9,7 +9,7 @@ on:
   workflow_call:
     inputs:
       name:
-        description: Stack name, used for job names and the apply lock
+        description: Stack name, used for the apply lock
         required: true
         type: string
       cloud:
