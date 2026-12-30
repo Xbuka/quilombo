@@ -9,7 +9,7 @@ OpenTofu for the OCI side of the encrypted off-host backup, in two stacks:
 
 IAM stays with the owner because whoever writes OCI policies can grant themselves
 anything in their scope. The flow is the one of `infra/gcp` (`reusable-tofu.yml`):
-validate on pull requests (no plan for OCI, see Access), apply on merge, deletions wait for the owner. Nothing runs until the
+validate on pull requests (no plan for OCI, see Access), plan after the merge, and apply only after the owner approves what it would change. Nothing runs until the
 `enabled` input of `tofu-oci.yml` is `true`, which it is.
 
 ## Access
@@ -24,11 +24,18 @@ CI uses API keys and not the GitHub token exchange: a tenancy takes one trust pe
 token issuer, and another project already holds the one for GitHub. These are
 long-lived cloud keys in GitHub, which `ADR-011` wanted to avoid (`LAG-ADR-013`).
 
-**No plan on pull requests for this stack.** A pull request job cannot reach the
-secrets of an environment limited to `main`. Pull requests validate; the apply job
-plans and applies; a plan that deletes waits for approval.
+**No plan on pull requests for this stack.** Credentials are used only by jobs that run
+from `main`, so pull requests validate. After the merge the run plans on `main`. If the plan
+would create, change, import, move, replace or delete anything, it shows the addresses and
+the plan in the run summary and waits in the `destroy-approval` environment. Approve it from the run page
+("Review deployments"), on the web or the phone. A plan with no change needs nothing.
+An approval holds only for what was shown: the apply stops if the values differ or if
+`main` already has a newer version of the stack.
 
-**What `apply` could do if a bad change were merged:** make a bucket public, move it to
+The wait is a step of the workflow, not a wall: a merged change to the workflow or to
+`scripts/tofu_changes.sh` can remove it, so read those in the pull request.
+
+**What `apply` could do if a bad change were merged and approved:** make a bucket public, move it to
 another compartment it has rights on, or change its settings. It has no permission to
 create or delete a bucket, or to read, write or delete objects.
 
@@ -109,7 +116,7 @@ secrets and the Keychain copy, then delete the old one from the user.
 ## What differs from `infra/gcp`, and why
 
 Google Cloud accepts the GitHub token with no stored secret. OCI signs with a stored
-API key (see Access), so this stack also has no plan on pull requests.
+API key (see Access), so the plan runs only on `main` and every change waits for approval.
 
 ## Later
 
