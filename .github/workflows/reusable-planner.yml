@@ -8,6 +8,7 @@ name: Reusable Planner
 # The commit uses the author app, boiuna-author (LAG-ADR-021): its key is a secret of the
 # caller's `agent-pr` environment, which only `main` may use. The caller still passes it by
 # name, `AUTHOR_APP_PRIVATE_KEY: ${{ secrets.AUTHOR_APP_PRIVATE_KEY }}`, or it arrives empty.
+# CLAUDE_CODE_OAUTH_TOKEN lives in the same environment and is passed the same way.
 # collect: decides if the comment counts. model: no token of this repository and no tool at
 # all (no web, file or shell). apply: checks the model output, commits it with the author app.
 
@@ -156,6 +157,8 @@ jobs:
     timeout-minutes: 20
     # No permission on this repository: this job reads untrusted text.
     permissions: {}
+    # For CLAUDE_CODE_OAUTH_TOKEN, so a workflow pushed on another branch cannot read it.
+    environment: agent-pr
     outputs:
       proposed: ${{ steps.run.outputs.proposed }}
     steps:
