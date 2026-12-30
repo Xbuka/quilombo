@@ -74,25 +74,29 @@ jobs:
         shell: bash
         run: (cd tempo && uv sync --frozen)
 
-      - name: Emit sanitized CI run_record/1 seed
+      - name: Stamp the CI receipt time
+        id: seed_time
         shell: bash
-        env:
-          REPO_NAME: ${{ github.event.repository.name }}
-          HEAD_SHA: ${{ github.sha }}
+        run: echo "now=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Emit sanitized CI run_record/1 seed
+        uses: Xbuka/quilombo/.github/actions/emit-run-record@7bc47d49af27b00770d5e52b3768d11ad0f7d79c
+        with:
+          repo: ${{ github.event.repository.name }}
+          sha: ${{ github.sha }}
+          command: evidence-gitops-ci
+          exit_code: "0"
+          started_at: ${{ steps.seed_time.outputs.now }}
+          finished_at: ${{ steps.seed_time.outputs.now }}
+          out: work/run_records/gitops-ci.json
+          artifact_name: run-record-evidence-seed
+
+      - name: Collect the CI receipts
+        shell: bash
         run: |
           ROOT="$PWD"
           mkdir -p "$ROOT/work/run_records" "$ROOT/work/empty_corpus" "$ROOT/work/empty_hkit" \
             "$ROOT/work/out/docs/baselines" "$ROOT/work/out/policies"
-          NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          mise x bun@1.5.0 -- bun "$ROOT/quilombo/scripts/emit_run_record.ts" \
-            --repo "$REPO_NAME" \
-            --sha "$HEAD_SHA" \
-            --workflow ci \
-            --command "evidence-gitops-ci" \
-            --exit-code 0 \
-            --started-at "$NOW" \
-            --finished-at "$NOW" \
-            --out "$ROOT/work/run_records/gitops-ci.json"
           mise x bun@1.5.0 -- bun -e '
             const fs = require("node:fs");
             const path = require("node:path");

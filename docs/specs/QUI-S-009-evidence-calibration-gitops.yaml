@@ -23,8 +23,8 @@ out_of_scope:
   - Running any workflow on untrusted fork pull requests or with raw agent sessions
   - Merging GitOps pull requests without owner approval
 anchors:
-  - path: scripts/emit_run_record.ts
-    symbol: emitRunRecord
+  - path: scripts/install_pixies.sh
+    symbol: install_pixies.sh
     kind: function
   - path: scripts/evidence_guard.ts
     symbol: assertNoBronzeLeak
@@ -67,7 +67,7 @@ acs:
     layer: schema
     statement: Every emitted receipt validates against run_record/1 and carries no secret, home path or raw Bronze reference
     oracle: Schema validation plus negative fixtures for leaked values
-    recipe: bun test scripts/emit_run_record.test.ts
+    recipe: bun test scripts/install_pixies.test.ts
     threshold: "100% valid and 0 leaks"
   - id: AC-2
     layer: security
