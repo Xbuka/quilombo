@@ -11,7 +11,6 @@ import { parseQuestions, type Result } from "./planner_answers";
 
 // Small enough to travel between jobs in an environment variable.
 export const MAX_BYTES = 85_000;
-const RESEARCH = /^docs\/research\/(?!readme\.md$)[a-z0-9][a-z0-9-]*\.md$/;
 
 export interface Context {
   adr_path: string;
@@ -52,8 +51,8 @@ export function check(dir: string, context: Context, files: File[]): string[] {
   if (files.reduce((n, f) => n + Buffer.byteLength(f.content), 0) > MAX_BYTES) errors.push("proposal too large");
 
   for (const { path, content } of files) {
-    // Specs are never written by the automation: approval and risk live there.
-    const allowed = path === context.adr_path || RESEARCH.test(path);
+    // Only the ADR: the automation records answers, it does not research or write specs.
+    const allowed = path === context.adr_path;
     if (!allowed) {
       errors.push(`path not allowed: ${path.slice(0, 80)}`);
       continue;

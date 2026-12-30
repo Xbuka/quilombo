@@ -31,13 +31,9 @@ afterEach(() => {
 });
 
 describe("planner_apply", () => {
-  test("writes the answered ADR and a research note", () => {
+  test("writes the answered ADR", () => {
     const dir = checkout();
-    const files = [
-      { path: ADR, content: answered },
-      { path: "docs/research/topic.md", content: "note\n" },
-    ];
-    expect(apply(dir, context, files)).toEqual([]);
+    expect(apply(dir, context, [{ path: ADR, content: answered }])).toEqual([]);
     const written = readFileSync(join(dir, ADR), "utf8");
     expect(written).toContain(`Answer: yes (the recommendation). [Comment](${context.comment_url})`);
     expect(written).not.toContain("the model says");
@@ -50,7 +46,7 @@ describe("planner_apply", () => {
     ["traversal", [{ path: "docs/research/../../AGENTS.md", content: "" }]],
     ["the research index", [{ path: "docs/research/README.md", content: "" }]],
     ["the spec", [{ path: ADR, content: answered }, { path: SPEC, content: "delivery: approved\n" }]],
-    ["a lowercase readme", [{ path: ADR, content: answered }, { path: "docs/research/readme.md", content: "" }]],
+    ["a research note", [{ path: ADR, content: answered }, { path: "docs/research/topic.md", content: "n" }]],
     ["text after the frontmatter mark", [{ path: ADR, content: answered.replace("proposed\n---", "proposed\n---x\nstatus: accepted\n---") }]],
     ["a lost answer", [{ path: "docs/research/topic.md", content: "n" }]],
     ["an unrecorded answer", [{ path: ADR, content: OLD }]],
@@ -70,9 +66,10 @@ describe("planner_apply", () => {
 
   test("refuses to write through a symbolic link", () => {
     const dir = checkout();
+    rmSync(join(dir, "docs/adr"), { recursive: true });
     mkdirSync(join(dir, ".github"));
-    symlinkSync("../.github", join(dir, "docs/research"));
-    expect(check(dir, context, [{ path: "docs/research/x.md", content: "y" }])).toContain("symbolic link: docs/research/x.md");
+    symlinkSync("../.github", join(dir, "docs/adr"));
+    expect(check(dir, context, [{ path: ADR, content: answered }])).toContain(`symbolic link: ${ADR}`);
   });
 
   test("an unclear question is kept as replaced and asked again", () => {
