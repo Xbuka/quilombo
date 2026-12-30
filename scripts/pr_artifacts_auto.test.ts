@@ -112,3 +112,31 @@ describe("pr_artifacts_auto", () => {
     expect(checks[0].state).toBe("passed");
   });
 });
+
+describe("pr_artifacts_auto proposal judge", () => {
+  const verdict = (login: string, sha: string) => ({
+    body: `<!-- proposal-judge -->\n## Proposal judge\n\n| a | pass |\n\nHead \`${sha}\`. [Run](u).\n`,
+    user: { login },
+  });
+  const only = (api: Api) =>
+    run(api, noSleep, { repo: "o/r", pr: 1, repoDir: ROOT, reviewOnly: true, scanLeaks: () => [] });
+
+  test("puts the verdict for HEAD in Review, with or without a rubric review", async () => {
+    const alone = fakeApi({ comments: [verdict("github-actions[bot]", HEAD)] });
+    expect(await only(alone.api)).toEqual({ Review: "published" });
+    expect(alone.written.get("Review")).toContain("## Proposal judge");
+    expect(alone.written.get("Review")).toContain("No rubric review");
+    const both = fakeApi({ comments: [review("owner"), verdict("github-actions[bot]", HEAD)] });
+    await auto(both.api);
+    expect(both.written.get("Review")).toContain("Reviewed SHA");
+    expect(both.written.get("Review")).toContain("## Proposal judge");
+  });
+
+  test("ignores a verdict from someone else or for another commit", async () => {
+    for (const comment of [verdict("owner", HEAD), verdict("github-actions[bot]", "2".repeat(40))]) {
+      const fake = fakeApi({ comments: [comment] });
+      expect(await only(fake.api)).toEqual({});
+      expect(fake.written.size).toBe(0);
+    }
+  });
+});

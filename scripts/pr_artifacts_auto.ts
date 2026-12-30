@@ -5,8 +5,11 @@
  *
  *   Contract   rendered from the YAML contracts of the milestone the PR touches or names
  *   Proof      the check runs and commit statuses of the HEAD SHA, only when all of them passed
- *   Review     copy of the latest trusted rubric review comment for HEAD
+ *   Review     copy of the latest trusted rubric review comment for HEAD, followed by the
+ *              proposal judge's verdict for HEAD when there is one
  *   Decisions  copy of the "Key Decisions" text of the PR body, once that review exists
+ *
+ * `--review-only` writes Review and Decisions alone, without waiting for checks.
  *
  * CI never writes a verdict of its own, never replaces an artifact published by someone else
  * for the same commit, and leaves the status red when a source is missing.
@@ -62,6 +65,22 @@ export function renderProof(sha: string, checks: Check[]): string {
     ...rows,
     "",
   ].join("\n");
+}
+
+const JUDGE_MARKER = "<!-- proposal-judge -->";
+const JUDGE_AUTHOR = "github-actions[bot]";
+
+/**
+ * The proposal judge's verdict for `head`, as its workflow posted it. The footer must start a
+ * line: model text is flattened into table cells and list items, so it cannot fake it.
+ */
+export function judgeVerdict(head: string, comments: IssueComment[]): string | null {
+  const footer = new RegExp(`^Head \`${head}\`\\. \\[Run\\]`, "m");
+  const found = comments
+    .filter((c) => c.user?.login === JUDGE_AUTHOR)
+    .filter((c) => (c.body ?? "").startsWith(JUDGE_MARKER) && footer.test(c.body ?? ""))
+    .at(-1)?.body;
+  return found ? found.slice(JUDGE_MARKER.length).trim() : null;
 }
 
 /** The latest rubric review of `head` written by someone who can push. */
@@ -172,6 +191,7 @@ export interface AutoOptions {
   pr: number;
   repoDir: string;
   brain?: string;
+  reviewOnly?: boolean;
   scanLeaks?: LeakScanner;
 }
 
@@ -198,34 +218,40 @@ export async function run(api: Api, sleep: Sleep, opts: AutoOptions): Promise<Re
   };
 
   try {
-    const files = (await pages<{ filename: string }>(api, sleep, `repos/${repo}/pulls/${pr}/files`)).map((f) => f.filename);
-    const milestone = milestoneFor(opts.repoDir, files, info.body);
-    if (!mayWrite(existing, "Contract", null)) report.Contract = "kept";
-    else if (!milestone) report.Contract = "no milestone found";
-    else {
-      try {
-        const body = renderContractMarkdown({ repoPath: opts.repoDir, milestone, brainPath: opts.brain });
-        await put("Contract", `${MARKER}\n${body}`);
-      } catch (err) {
-        report.Contract = `failed: ${(err as Error).message}`;
+    if (!opts.reviewOnly) {
+      const files = (await pages<{ filename: string }>(api, sleep, `repos/${repo}/pulls/${pr}/files`)).map((f) => f.filename);
+      const milestone = milestoneFor(opts.repoDir, files, info.body);
+      if (!mayWrite(existing, "Contract", null)) report.Contract = "kept";
+      else if (!milestone) report.Contract = "no milestone found";
+      else {
+        try {
+          const body = renderContractMarkdown({ repoPath: opts.repoDir, milestone, brainPath: opts.brain });
+          await put("Contract", `${MARKER}\n${body}`);
+        } catch (err) {
+          report.Contract = `failed: ${(err as Error).message}`;
+        }
       }
-    }
 
-    if (!mayWrite(existing, "Proof", sha)) report.Proof = "kept";
-    else {
-      const checks = await settledChecks(() => readChecks(api, sleep, repo, sha), sleep);
-      const bad = checks.filter((c) => c.state !== "passed");
-      if (checks.length === 0) report.Proof = "not written: no checks on this commit";
-      else if (bad.length > 0) report.Proof = `not written: ${bad.map((c) => `${c.name} ${c.conclusion}`).join(", ")}`;
-      else await put("Proof", renderProof(sha, checks));
+      if (!mayWrite(existing, "Proof", sha)) report.Proof = "kept";
+      else {
+        const checks = await settledChecks(() => readChecks(api, sleep, repo, sha), sleep);
+        const bad = checks.filter((c) => c.state !== "passed");
+        if (checks.length === 0) report.Proof = "not written: no checks on this commit";
+        else if (bad.length > 0) report.Proof = `not written: ${bad.map((c) => `${c.name} ${c.conclusion}`).join(", ")}`;
+        else await put("Proof", renderProof(sha, checks));
+      }
     }
 
     // Read again: a review may arrive while the checks were running.
     const comments = await pages<IssueComment>(api, sleep, `repos/${repo}/issues/${pr}/comments`);
     const review = await trustedReview(sha, comments, (login) => hasPush(api, sleep, repo, login));
-    if (review) {
+    const verdict = judgeVerdict(sha, comments);
+    if (review || verdict) {
+      const parts = [review ?? `# Review at ${sha}\n\nNo rubric review of this commit yet.`, verdict].filter(Boolean);
       if (!mayWrite(existing, "Review", sha)) report.Review = "kept";
-      else await put("Review", `${MARKER}\n${review}\n`);
+      else await put("Review", `${MARKER}\n${parts.join("\n\n")}\n`);
+    }
+    if (review) {
       const decisions = decisionsFrom(info.body);
       if (!mayWrite(existing, "Decisions", sha)) report.Decisions = "kept";
       else if (!decisions) report.Decisions = "not written: the PR body has no Key Decisions";
@@ -250,7 +276,8 @@ if (import.meta.main) {
     process.exit(2);
   }
   const sleep: Sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-  const report = await run(ghApi, sleep, { repo, pr: Number(pr), repoDir, brain: flag(argv, "--brain") });
+  const reviewOnly = argv.includes("--review-only");
+  const report = await run(ghApi, sleep, { repo, pr: Number(pr), repoDir, brain: flag(argv, "--brain"), reviewOnly });
   console.log(`BOIUNA_PR_ARTIFACTS_AUTO ${JSON.stringify({ pr: Number(pr), report })}`);
   process.exit(Object.values(report).some((v) => v.startsWith("failed")) ? 1 : 0);
 }
