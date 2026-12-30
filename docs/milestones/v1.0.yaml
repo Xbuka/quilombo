@@ -11,6 +11,7 @@ depends_on:
   - QUI-M-V0.4
 in_scope:
   - OpenTofu for the OCI buckets and the Mac and CI identities, applied by the owner
+  - PR Artifacts that need no judgement published by CI
 out_of_scope:
   - The Mac upload job, the hosted medallion workflow and any key or secret
 exit_criteria:
@@ -32,6 +33,7 @@ nfr_tradeoffs:
   mitigation: Keep the folder small and apply it by hand only.
 specs:
   - QUI-S-015
+  - QUI-S-016
 status: planned
 related:
   - docs/intent.md
