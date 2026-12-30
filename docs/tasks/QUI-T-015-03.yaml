@@ -1,0 +1,27 @@
+schema_version: task/1
+id: QUI-T-015-03
+spec: QUI-S-015
+milestone: QUI-M-V1.0
+repo: quilombo
+title: Turn on the OCI flow and check its first run
+objective: Declare TOFU_OCI_ENABLED in infra/github and check the OCI plan on main before the first apply.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: infra/github/actions_variables.tf
+    symbol: tofu_oci_enabled
+    kind: file_new
+touch:
+  - infra/github/actions_variables.tf
+  - .github/workflows/reusable-tofu.yml
+  - .github/workflows/tofu-oci.yml
+  - infra/oci/ci_login.sh
+tests_frozen: []
+verify_commands:
+  - mise run validate-adlc
+  - mise run lint-workflows
+done_when: The OCI plan on main reports no deletions and the first apply succeeds.
+max_diff_lines: 100
+updated: "2026-12-30"
