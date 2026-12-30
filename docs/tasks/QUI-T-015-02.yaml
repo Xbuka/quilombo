@@ -1,0 +1,27 @@
+schema_version: task/1
+id: QUI-T-015-02
+spec: QUI-S-015
+milestone: QUI-M-V1.0
+repo: quilombo
+title: Share one OpenTofu workflow between the cloud stacks
+objective: Move the GCP plan and apply jobs to reusable-tofu.yml and call it for infra/oci, differing only in authentication and directory.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: .github/workflows/reusable-tofu.yml
+    symbol: apply
+    kind: file_new
+touch:
+  - .github/workflows/reusable-tofu.yml
+  - .github/workflows/tofu-gcp.yml
+  - .github/workflows/tofu-oci.yml
+  - infra/gcp/README.md
+tests_frozen: []
+verify_commands:
+  - mise run validate-adlc
+  - mise run lint-workflows
+done_when: The GCP plan on the pull request reports no changes through the shared workflow.
+max_diff_lines: 450
+updated: "2026-12-30"

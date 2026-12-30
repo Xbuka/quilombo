@@ -1,0 +1,38 @@
+schema_version: milestone/1
+id: QUI-M-V1.0
+version: v1.0
+kind: improvement
+repo: quilombo
+scope: repo
+parent_milestone: LAG-M-V1.0
+title: Off-host backup storage for agent data
+objective: Declare the private storage and least-privilege identities for the encrypted backup of agent data decided in ADR-011.
+depends_on:
+  - QUI-M-V0.4
+in_scope:
+  - OpenTofu for the OCI buckets and the Mac and CI identities, applied by the owner
+out_of_scope:
+  - The Mac upload job, the hosted medallion workflow and any key or secret
+exit_criteria:
+  - id: EC-1
+    statement: The Mac identity can create objects and cannot read, list, overwrite or delete them
+    metric: denied_operations_that_succeed
+    threshold: "== 0"
+    proof: denial probes run by the owner after the apply
+  - id: EC-2
+    statement: The CI identity reads the records bucket and nothing in the raw bucket
+    metric: raw_bucket_reads_by_ci
+    threshold: "== 0"
+    proof: denial probes run by the hosted workflow
+nfr_tradeoffs:
+  improves:
+    - Backup survives the loss of the Mac, with access bounded per identity
+  degrades:
+    - One more OpenTofu stack and two more identities to maintain
+  mitigation: Keep the folder small and apply it by hand only.
+specs:
+  - QUI-S-015
+status: planned
+related:
+  - docs/intent.md
+updated: "2026-12-30"

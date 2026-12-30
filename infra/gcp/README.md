@@ -55,7 +55,7 @@ gcloud billing budgets list --billing-account "$B"
 
 ## Plan on pull requests, apply on merge
 
-`.github/workflows/tofu-gcp.yml` uses two keyless accounts, declared in `access/`:
+`.github/workflows/tofu-gcp.yml` (flow in `reusable-tofu.yml`, shared with `infra/oci`) uses two keyless accounts, declared in `access/`:
 `ec2-test-plan` (read-only, pull requests) and `ec2-test-apply` (pushes to `main` of this
 workflow only). The apply job stops if the plan deletes or replaces anything.
 
