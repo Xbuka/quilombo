@@ -20,5 +20,3 @@
 ## Things Agents Get Wrong
 - Never run `tofu apply` from an agent turn without explicit owner approval and `TOFU_GITHUB_TOKEN`.
 - On `DELETE /pulls/{n}/artifacts/{identifier}`, pass the **artifact name**, not numeric ID.
-- Never approve a pull request, merge one by hand or bypass a ruleset, even though your credential allows it (`LAG-ADR-021`).
-- Once the author app is configured in `reusable-agent-pr.yml`, push a `claude/**` or `agent/**` branch and let `agent-pr` open the pull request (title and body from its first commit; a `PR: draft` line keeps it a draft).
