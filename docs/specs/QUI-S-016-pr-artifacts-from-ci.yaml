@@ -1,0 +1,49 @@
+schema_version: spec/1
+id: QUI-S-016
+repo: quilombo
+app: ci
+milestone: QUI-M-V1.0
+title: Publish from CI the PR Artifacts that need no judgement
+why: A green pull request should not stay blocked until a person or a session publishes artifacts whose content already exists in Git, in the check runs or in the review comment.
+delivery: implemented-unverified
+risk_class: medium
+owner_only: false
+depends_on:
+  - QUI-S-004
+in_scope:
+  - Render Contract from the YAML contracts of the milestone the pull request touches or names
+  - Write Proof from the check runs and commit statuses of the HEAD SHA when all of them passed
+  - Copy the trusted rubric review comment into Review and the Key Decisions text into Decisions
+  - Never replace an artifact that someone else published for the same commit
+out_of_scope:
+  - Writing any review verdict or decision from CI
+  - Bench A-B and proof of anything run outside CI
+  - Rolling the workflow out to the other repositories
+  - Changing repository settings, secrets or branch protection
+anchors:
+  - path: scripts/pr_artifacts_auto.ts
+    symbol: run
+    kind: file_new
+  - path: .github/workflows/pr-artifacts-publish.yml
+    symbol: publish
+    kind: file_new
+verify_layers:
+  - unit
+  - ci
+  - security
+acs:
+  - id: AC-1
+    layer: unit
+    statement: A failed check, a fork, an untrusted comment or an artifact published by someone else leads to no write
+    oracle: unit tests assert no PUT for each case
+    recipe: bun test scripts/pr_artifacts_auto.test.ts
+    threshold: "100% pass"
+  - id: AC-2
+    layer: ci
+    statement: A same-repository pull request with green checks gets Contract and Proof with no manual step
+    oracle: artifacts listed on the pull request and the pr-artifacts status is not failure
+    recipe: open a pull request that changes a contract file
+    threshold: "0 manual publications"
+tasks:
+  - QUI-T-016-01
+updated: "2026-12-30"

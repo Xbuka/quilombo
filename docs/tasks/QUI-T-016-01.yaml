@@ -1,0 +1,30 @@
+schema_version: task/1
+id: QUI-T-016-01
+spec: QUI-S-016
+milestone: QUI-M-V1.0
+repo: quilombo
+title: Add the CI publisher of derivable PR Artifacts
+objective: Add pr_artifacts_auto.ts, its tests and the workflow that runs it and refreshes the pr-artifacts status.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: scripts/pr_artifacts_auto.ts
+    symbol: run
+    kind: file_new
+touch:
+  - .github/workflows/pr-artifacts-publish.yml
+  - docs/milestones/v1.0.yaml
+  - docs/specs/QUI-S-016-pr-artifacts-from-ci.yaml
+  - docs/tasks/QUI-T-016-01.yaml
+  - scripts/pr_artifacts_auto.ts
+  - scripts/pr_artifacts_auto.test.ts
+tests_frozen: []
+verify_commands:
+  - mise run test
+  - mise run validate-adlc
+  - mise run lint-workflows
+done_when: The draft pull request gets Contract and Proof from its own workflow run.
+max_diff_lines: 600
+updated: "2026-12-30"
