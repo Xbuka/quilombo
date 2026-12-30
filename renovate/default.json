@@ -8,6 +8,7 @@
   "minimumReleaseAgeBehaviour": "timestamp-required",
   "internalChecksFilter": "strict",
   "rebaseWhen": "behind-base-branch",
+  "separateMinorPatch": true,
   "automerge": false,
   "labels": ["dependencies", "needs-owner"],
   "prBodyNotes": [
@@ -22,7 +23,7 @@
     {
       "description": "Small: a patch of an x.y.z version, grouped weekly",
       "matchUpdateTypes": ["patch"],
-      "matchCurrentVersion": "/^v?[0-9]+\\.[0-9]+\\.[0-9]+$/",
+      "matchCurrentVersion": "/^v?[0-9]{1,3}\\.[0-9]+\\.[0-9]+$/",
       "labels": ["dependencies"],
       "groupName": "small updates",
       "schedule": ["before 6am on monday"]
@@ -30,7 +31,7 @@
     {
       "description": "Small: a minor of a version from 1.0 on, grouped weekly",
       "matchUpdateTypes": ["minor"],
-      "matchCurrentVersion": "/^v?[1-9][0-9]*\\.[0-9]+\\.[0-9]+$/",
+      "matchCurrentVersion": "/^v?[1-9][0-9]{0,2}\\.[0-9]+\\.[0-9]+$/",
       "labels": ["dependencies"],
       "groupName": "small updates",
       "schedule": ["before 6am on monday"]
@@ -39,7 +40,7 @@
       "description": "Workflows and Actions run with write tokens",
       "matchManagers": ["github-actions"],
       "labels": ["dependencies", "needs-owner"],
-      "groupName": "github actions"
+      "groupName": null
     },
     {
       "description": "tempo runs main on the owner's Mac",
@@ -48,9 +49,25 @@
     },
     {
       "description": "Inference engines and models also need Bench A-B and are never grouped",
-      "matchPackageNames": ["/(mtplx|llama|mlx|vllm|transformers|torch)/"],
+      "matchPackageNames": ["/(mtplx|llama|mlx|vllm|transformers|torch|cudarc|metal|candle|safetensors|tokenizers)/i"],
       "labels": ["dependencies", "needs-owner", "bench"],
       "groupName": null
+    },
+    {
+      "description": "A digest that changes under the same version is a compromise signal: open nothing until the owner asks on the dashboard. It has no release date, so it has no age to wait for",
+      "matchUpdateTypes": ["digest", "replacement"],
+      "dependencyDashboardApproval": true,
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "Pinning has no release date",
+      "matchUpdateTypes": ["pin", "pinDigest"],
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "Runtime constraints are not dependencies to pin",
+      "matchDepTypes": ["required_version", "requires-python", "engines"],
+      "enabled": false
     }
   ]
 }

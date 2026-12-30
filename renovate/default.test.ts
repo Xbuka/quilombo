@@ -4,7 +4,7 @@ import preset from "./default.json";
 type Rule = (typeof preset.packageRules)[number] & { matchUpdateTypes?: string[]; matchCurrentVersion?: string };
 
 const rules = preset.packageRules as Rule[];
-const small = rules.filter((r) => !r.labels.includes("needs-owner"));
+const small = rules.filter((r) => r.labels && !r.labels?.includes("needs-owner"));
 const isSmall = (type: string, version: string) =>
   small.some((r) => r.matchUpdateTypes!.includes(type) && new RegExp(r.matchCurrentVersion!.slice(1, -1)).test(version));
 
@@ -22,11 +22,18 @@ describe("shared Renovate preset", () => {
     expect(isSmall("major", "1.2.3")).toBe(false);
     expect(isSmall("digest", "1.2.3")).toBe(false);
     expect(isSmall("patch", "stable")).toBe(false);
+    expect(isSmall("minor", "2026.4.22")).toBe(false);
   });
 
   test("keeps the 7 day wait, skipped only by security fixes", () => {
     expect(preset.minimumReleaseAge).toBe("7 days");
     expect(preset.vulnerabilityAlerts.minimumReleaseAge).toBeNull();
+  });
+
+  test("opens a changed digest only on request and leaves runtime constraints alone", () => {
+    const digest = rules.find((r) => r.matchUpdateTypes?.includes("digest"));
+    expect(digest).toMatchObject({ dependencyDashboardApproval: true });
+    expect(rules.find((r) => "matchDepTypes" in r)).toMatchObject({ enabled: false });
   });
 
   test("later rules send workflows and engines back to the owner", () => {
