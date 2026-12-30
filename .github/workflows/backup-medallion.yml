@@ -1,0 +1,110 @@
+# Medallion over the encrypted run records of the backup (LAG-ADR-011 phase 4, QUI-S-020).
+# This repository is public: never add a pull_request or push trigger here, and print
+# only counts. Records, keys and the Medallion layers live in /dev/shm and are removed.
+#
+# Off until the variable BACKUP_MEDALLION_ENABLED is 'true'. It also needs
+# ops/backup/signing.pub.pem (the Mac's public signing key) and, in the environment
+# agent-backup, BACKUP_CI_AGE_KEY plus the three OCI_API_* secrets (infra/oci/README.md).
+name: backup-medallion
+
+on:
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-medallion
+  cancel-in-progress: false
+
+jobs:
+  medallion:
+    name: gold-conservation (backup)
+    if: >-
+      vars.BACKUP_MEDALLION_ENABLED == 'true' &&
+      github.repository == 'Xbuka/quilombo' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: agent-backup
+    timeout-minutes: 30
+    env:
+      WORK: /dev/shm/backup-medallion
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout tempo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Xbuka/tempo
+          ref: main
+          path: tempo
+          persist-credentials: false
+      - name: Setup mise
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          working_directory: tempo
+          install_args: python uv age
+      - name: Install dependencies
+        working-directory: tempo
+        run: uv sync --frozen
+      - name: Pull and verify the records
+        working-directory: tempo
+        env:
+          BACKUP_CI_AGE_KEY: ${{ secrets.BACKUP_CI_AGE_KEY }}
+          BACKUP_RECORDS_BUCKET: boiuna-backup-records
+          OCI_REGION: sa-saopaulo-1
+          OCI_NAMESPACE: ${{ secrets.OCI_NAMESPACE }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_API_USER_OCID: ${{ secrets.OCI_API_USER_OCID }}
+          OCI_API_FINGERPRINT: ${{ secrets.OCI_API_FINGERPRINT }}
+          OCI_API_KEY: ${{ secrets.OCI_API_KEY }}
+        run: |
+          umask 077
+          mkdir -p "$WORK"
+          printf '%s\n' "$BACKUP_CI_AGE_KEY" > "$WORK/identity"
+          unset BACKUP_CI_AGE_KEY
+          status=0
+          uv run --frozen tempo-backup pull-records --identity "$WORK/identity" \
+            --verify-key ../ops/backup/signing.pub.pem \
+            --quarantine ../ops/backup/quarantine.txt \
+            --out-dir "$WORK/records" > "$WORK/pull.json" || status=$?
+          rm -f "$WORK/identity"
+          cat "$WORK/pull.json"
+          # 1 means problems were found: still process the good records, then fail.
+          [ "$status" -le 1 ] || exit "$status"
+          echo "PULL_STATUS=$status" >> "$GITHUB_ENV"
+      - name: Run the Medallion and publish counts
+        working-directory: tempo
+        run: |
+          status=0
+          uv run --frozen tempo-medallion run --run-records-dir "$WORK/records" \
+            --out-dir "$WORK/out" > "$WORK/medallion.log" 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "tempo-medallion exited $status"
+            grep -oE 'HG-[A-Z-]+|^[A-Za-z]+(Error|Exception)' "$WORK/medallion.log" | sort -u || true
+            exit "$status"
+          fi
+          uv run --frozen python - <<'PY'
+          import json, os, sys
+
+          work = os.environ["WORK"]
+          with open(f"{work}/out/gold/gold_conservation_report.json", encoding="utf-8") as fh:
+              report = json.load(fh)
+          keys = ("conservation_ok", "ingested", "silver", "quarantine", "gold_real_run_records")
+          summary = {key: report[key] for key in keys}
+          rows = "\n".join(f"| {key} | {value} |" for key, value in summary.items())
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write(f"## Gold conservation\n\n| Field | Value |\n| --- | --- |\n{rows}\n")
+          if not summary["conservation_ok"] or summary["gold_real_run_records"] == 0:
+              sys.exit("conservation broken or no valid run record")
+          PY
+      - name: Fail on problems in the bucket
+        run: |
+          [ "${PULL_STATUS}" = "0" ] || { echo "pull-records reported problems (see its counts above)"; exit 1; }
+      - name: Remove working files
+        if: always()
+        run: rm -rf "$WORK"
