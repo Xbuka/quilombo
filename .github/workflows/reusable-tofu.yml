@@ -9,7 +9,7 @@ on:
   workflow_call:
     inputs:
       name:
-        description: Stack name, used for job names and the apply lock
+        description: Stack name, used for the apply lock
         required: true
         type: string
       cloud:
@@ -77,7 +77,7 @@ jobs:
           done
 
   plan:
-    name: tofu-${{ inputs.name }}-plan
+    name: plan
     if: inputs.enabled && inputs.cloud != 'oci' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 15
