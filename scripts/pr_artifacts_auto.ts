@@ -15,13 +15,12 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { call, ghApi, publish, type Api, type LeakScanner, type Sleep } from "./pr_artifacts";
-import { reviewedHead } from "./pr_artifacts_check";
+import { hasWrite, trustedReviews } from "./pr_artifacts_check";
 import { renderContractMarkdown } from "./render_pr_artifacts";
 
 export const MARKER = "<!-- pr-artifacts:ci -->";
 export const SELF_CHECKS = ["pr-artifacts", "pr-artifacts-publish"];
 const PASSED = new Set(["success", "skipped", "neutral"]);
-const TRUSTED_BOTS = new Set(["claude[bot]"]);
 
 export interface Check {
   name: string;
@@ -65,26 +64,19 @@ export function renderProof(sha: string, checks: Check[]): string {
   ].join("\n");
 }
 
-/**
- * The latest rubric review of `head` written by someone who can push. `author_association` is not
- * used: the workflow token sees a private organization member as an outsider.
- */
+/** The latest rubric review of `head` written by someone who can push. */
 export async function trustedReview(
   head: string,
   comments: IssueComment[],
   canPush: (login: string) => Promise<boolean>,
 ): Promise<string | null> {
-  for (const c of comments.filter((c) => reviewedHead(head, [c])).reverse()) {
-    const login = c.user?.login ?? "";
-    if (TRUSTED_BOTS.has(login) || (/^[\w-]+$/.test(login) && (await canPush(login)))) return c.body;
-  }
-  return null;
+  return (await trustedReviews(head, comments, canPush)).at(-1)?.body ?? null;
 }
 
 export async function hasPush(api: Api, sleep: Sleep, repo: string, login: string): Promise<boolean> {
   try {
     const res = await call(api, sleep, "GET", `repos/${repo}/collaborators/${login}/permission`);
-    return ["admin", "write"].includes((res.json as { permission?: string }).permission ?? "");
+    return hasWrite((res.json as { permission?: string }).permission);
   } catch {
     return false;
   }
