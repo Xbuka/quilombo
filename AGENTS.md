@@ -4,6 +4,7 @@
 - **Role:** Platform Infra — OpenTofu Org-as-Code (`infra/github/`), reusable GitHub Actions workflows, PR Artifacts (`Option A`), `milestone_release.ts` / `auto_release.ts`, and `status.ts`.
 
 ## Commands
+- After cloning, run `mise install` before the first commit: it installs the secret-scan Git hook.
 - Tests: `bun test` (expect all pass)
 - Validate all 7 repos: `bun scripts/validate_adlc.ts --brain ../lago . ../chapeleira ../escarlate ../tempo ../capoeira ../paje`
 - Status dashboard: `bun scripts/status.ts --brain ../lago . ../chapeleira ../escarlate ../tempo ../capoeira ../paje --github`
