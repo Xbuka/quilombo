@@ -34,7 +34,7 @@ variable "repos" {
       description     = "Boiuna deterministic engineering floor: capi, viny, caimana, indio, and thin host adapters."
       topics          = ["boiuna", "rust", "guardrails", "verify", "adlc"]
       visibility      = "public"
-      required_checks = ["lint", "test", "secret-scan", "pr-artifacts"]
+      required_checks = ["lint", "test", "secret-scan", "e2e", "pr-artifacts"]
       seed_license    = false
     }
     escarlate = {
