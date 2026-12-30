@@ -14,6 +14,7 @@ in_scope:
   - Plan on pull requests and apply on merge for that stack
   - Guided bootstrap CLI and skill for new stacks and Legacy SoT onboarding
   - Deploy Port, container adapters, swap test and rollback without a cloud account
+  - Cloud Run adapter for the Deploy Port, without a live deploy
 out_of_scope:
   - Live deploy and ec2_pass receipt (issue 23)
 exit_criteria:
@@ -33,6 +34,7 @@ specs:
   - QUI-S-013
   - QUI-S-010
   - QUI-S-011
+  - QUI-S-014
 status: active
 related:
   - docs/intent.md

@@ -1,0 +1,37 @@
+schema_version: spec/1
+id: QUI-S-014
+repo: quilombo
+app: deploy
+milestone: QUI-M-V0.4
+title: Cloud Run adapter for the Deploy Port
+why: The live EC-2 test runs on Cloud Run (ADR-010), behind the same port as the local adapters.
+delivery: implemented-unverified
+risk_class: medium
+owner_only: false
+depends_on:
+  - QUI-S-011
+  - QUI-S-012
+in_scope:
+  - gcloud-based deploy and down behind the Deploy Port, pinned by image digest
+  - Private service with the ec2-test=true label, capped at one instance
+  - Refusal to touch a service without that label
+out_of_scope:
+  - Live deploy, deploy workflow and ec2_pass receipt
+  - A trace collector reachable from Cloud Run
+  - Changes to infra/gcp
+anchors:
+  - path: scripts/deploy/adapters/cloudrun.ts
+    symbol: cloudRunAdapter
+    kind: function
+verify_layers:
+  - unit
+acs:
+  - id: AC-1
+    layer: unit
+    statement: The adapter issues the expected gcloud commands and refuses unpinned images and unlabelled services
+    oracle: bun test with a recording runner
+    recipe: bun test scripts/deploy.test.ts
+    threshold: "0 failures"
+tasks:
+  - QUI-T-014-01
+updated: "2026-12-29"
