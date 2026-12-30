@@ -64,6 +64,10 @@ and the next apply puts it back.
   add the field to the list.
 - Local runs need `export REST_API_BEARER="$(gh auth token)"` next to `GITHUB_TOKEN`.
 
+`actions_policies.tf` declares, in `quilombo` and `lago`, an Actions policy that allows
+`pull_request_target` for `auto-review.yml` and `proposal-judge.yml` only; GitHub blocks that
+event by default in public repositories.
+
 ## Workflow
 
 ```bash
