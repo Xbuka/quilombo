@@ -24,7 +24,7 @@ esac
 ARCHIVE="chapeleira-${VERSION}-${TARGET}.tar.gz"
 mkdir -p "$DEST"
 trap 'rm -f "$DEST/$ARCHIVE"' EXIT
-curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$DEST/$ARCHIVE" \
+curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --connect-timeout 20 --max-time 120 -o "$DEST/$ARCHIVE" \
   "https://github.com/Xbuka/chapeleira/releases/download/${VERSION}/${ARCHIVE}"
 if command -v sha256sum >/dev/null; then
   ACTUAL="$(sha256sum "$DEST/$ARCHIVE" | cut -d' ' -f1)"

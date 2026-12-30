@@ -12,9 +12,9 @@ acs:
   - AC-3
   - AC-5
 anchors:
-  - path: scripts/emit_run_record.ts
-    symbol: emitRunRecord
-    kind: function
+  - path: scripts/install_pixies.sh
+    symbol: install_pixies.sh
+    kind: file_new
   - path: scripts/evidence_guard.ts
     symbol: assertNoBronzeLeak
     kind: function
@@ -22,7 +22,7 @@ anchors:
     symbol: emit_run_record
     kind: file_new
 touch:
-  - scripts/emit_run_record.ts
+  - scripts/install_pixies.sh
   - scripts/evidence_guard.ts
   - .github/actions/emit-run-record
   - .github/workflows/adlc-check.yml

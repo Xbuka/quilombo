@@ -1,0 +1,27 @@
+schema_version: task/1
+id: QUI-T-019-02
+spec: QUI-S-019
+milestone: QUI-M-V1.0
+repo: quilombo
+title: Move the reusable workflows to the receipt action and delete the script
+objective: Every workflow writes receipts through the action that runs the released binary, and the script copy is gone.
+executor_hint: claude
+acs:
+  - AC-2
+anchors:
+  - path: .github/actions/emit-run-record/action.yml
+    symbol: action.yml
+    kind: file_new
+touch:
+  - .github/workflows
+  - scripts/install_pixies.sh
+  - scripts/emit_run_record.ts
+  - scripts/emit_run_record.test.ts
+  - scripts/install_pixies.test.ts
+  - scripts/pixies_receipt.test.ts
+tests_frozen: []
+verify_commands:
+  - bun test
+done_when: No workflow calls the script, it is deleted and tests pass.
+max_diff_lines: 750
+updated: "2026-12-30"
