@@ -1,6 +1,6 @@
 # Auto review
 
-`auto-review.yml` reviews every non-draft pull request against `lago/REVIEW.md`, with
+`auto-review.yml` reviews every pull request of this repository against `lago/REVIEW.md`, with
 `agy` on the owner's Mac runner (label `agy-judge`, `LAG-ADR-014`). The reviewer code is
 `tempo-review-pr` in `tempo`.
 
