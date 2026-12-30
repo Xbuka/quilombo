@@ -1,0 +1,29 @@
+name: zz-bisect-g
+
+# Runs from `main` (pull_request_target), so a PR cannot edit its own reviewer. The review
+# needs the `agy-judge` runner on the owner's Mac: while it is offline the run waits. The
+# review is advisory and `auto-review` is not a required check.
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+  statuses: write
+
+concurrency:
+  group: zz-g-${{ github.event.pull_request.number }}-${{ github.event.action == 'edited' && github.event.changes.base == null }}
+  cancel-in-progress: true
+
+jobs:
+  auto-review:
+    # An edit matters only when it changes the base branch.
+    if: >-
+      !github.event.pull_request.draft &&
+      (github.event.action != 'edited' || github.event.changes.base != null)
+    uses: ./.github/workflows/reusable-auto-review.yml
+    secrets:
+      REVIEWER_APP_PRIVATE_KEY: ${{ secrets.REVIEWER_APP_PRIVATE_KEY }}
