@@ -1,7 +1,7 @@
 name: tofu
 
-# OCI stack (infra/oci/access is owner-only). Flow: reusable-tofu.yml. Plan and apply stay off until the variable
-# TOFU_OCI_ENABLED is true.
+# OCI stack (infra/oci/access is owner-only). Flow: reusable-tofu.yml. Turn it off by
+# setting `enabled` to false.
 on:
   pull_request:
     paths:
@@ -31,5 +31,7 @@ jobs:
       cloud: oci
       directory: infra/oci
       environment: oci
-      enabled: ${{ vars.TOFU_OCI_ENABLED == 'true' }}
+      # First run by API key: read the plan before letting it apply.
+      hold: true
+      enabled: true
     secrets: inherit

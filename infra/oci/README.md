@@ -9,8 +9,9 @@ OpenTofu for the OCI side of the encrypted off-host backup, in two stacks:
 
 IAM stays with the owner because whoever writes OCI policies can grant themselves
 anything in their scope. The flow is the one of `infra/gcp` (`reusable-tofu.yml`):
-plan on pull requests, apply on merge, deletions refused. Nothing runs until the
-variable `TOFU_OCI_ENABLED` is `true`.
+validate on pull requests (no plan for OCI, see Access), apply on merge, deletions refused. Nothing runs until the
+`enabled` input of `tofu-oci.yml` is `true`, which it is. While that file sets
+`hold: true`, the apply job stops after its plan.
 
 ## Access
 
@@ -98,8 +99,7 @@ printf %s "$TF_VAR_namespace" | gh secret set OCI_NAMESPACE -R $R
 #    (service boiuna.xbuka.oci.backup-<job>), set the environment secrets OCI_API_KEY,
 #    OCI_API_USER_OCID and OCI_API_FINGERPRINT from stdin, and delete the files.
 
-# 6. Turn apply on, only once this flow is on main.
-gh variable set TOFU_OCI_ENABLED -R $R -b true
+# 6. Apply on merge is on in tofu-oci.yml (`enabled`).
 oci session terminate --profile boiuna
 ```
 
