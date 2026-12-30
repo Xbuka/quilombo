@@ -87,10 +87,11 @@ for e in oci agent-backup; do
   gh api -X POST repos/$R/environments/$e/deployment-branch-policies -f name=main -f type=branch
 done
 
-# 4. Repository secrets of the stack inputs.
-printf %s "$TF_VAR_tenancy_ocid" | gh secret set OCI_TENANCY_OCID -R $R
-printf %s "$TF_VAR_compartment_ocid" | gh secret set OCI_COMPARTMENT_OCID -R $R
-printf %s "$TF_VAR_namespace" | gh secret set OCI_NAMESPACE -R $R
+# 4. Secrets of the stack inputs, in the environment `oci`. The stack also needs the three
+#    TOFU_STATE_* secrets there.
+printf %s "$TF_VAR_tenancy_ocid" | gh secret set OCI_TENANCY_OCID -R $R --env oci
+printf %s "$TF_VAR_compartment_ocid" | gh secret set OCI_COMPARTMENT_OCID -R $R --env oci
+printf %s "$TF_VAR_namespace" | gh secret set OCI_NAMESPACE -R $R --env oci
 
 # 5. One API key per CI identity (apply -> environment oci, records -> agent-backup):
 #    generate with openssl in a private temporary directory, upload the public half

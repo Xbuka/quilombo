@@ -67,9 +67,9 @@ and provider, any project role other than `roles/run.developer`, and `access/` i
 1. Finish the first apply above, so the state holds the existing resources.
 2. `cd infra/gcp/access`, export the state credentials, then
    `tofu init && tofu apply -var project_id=<project-id> -var billing_account_id=<billing-account-id>`.
-3. In the repository settings, add the secrets `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`,
-   `GCP_BILLING_ACCOUNT_ID` and `GCP_BUDGET_ID` (the `TOFU_STATE_*` secrets already exist).
-4. Create the environment `gcp` and limit its deployment branches to `main`.
+3. Check that the environment `gcp`, declared in `infra/github`, allows only `main`.
+4. Add to that environment the secrets `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`,
+   `GCP_BILLING_ACCOUNT_ID`, `GCP_BUDGET_ID` and the three `TOFU_STATE_*`.
 5. Set the repository variable `TOFU_GCP_ENABLED` to `true`.
 
 ### What this trusts
