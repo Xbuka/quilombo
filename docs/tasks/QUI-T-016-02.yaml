@@ -1,0 +1,29 @@
+schema_version: task/1
+id: QUI-T-016-02
+spec: QUI-S-016
+milestone: QUI-M-V1.0
+repo: quilombo
+title: Stop comments from cancelling a publish or turning the gate red
+objective: Give unrelated comments their own concurrency group and count rubric reviews only from authors who can push.
+executor_hint: claude
+acs:
+  - AC-1
+anchors:
+  - path: scripts/pr_artifacts_check.ts
+    symbol: trustedReviews
+    kind: function
+touch:
+  - .github/workflows/pr-artifacts-publish.yml
+  - docs/specs/QUI-S-016-pr-artifacts-from-ci.yaml
+  - docs/tasks/QUI-T-016-02.yaml
+  - scripts/pr_artifacts_auto.ts
+  - scripts/pr_artifacts_check.ts
+  - scripts/pr_artifacts_check.test.ts
+tests_frozen: []
+verify_commands:
+  - mise run test
+  - mise run validate-adlc
+  - mise run lint-workflows
+done_when: Tests cover the outsider case, the pull request is green and the cancel case is checked on GitHub after merge.
+max_diff_lines: 200
+updated: "2026-12-30"
