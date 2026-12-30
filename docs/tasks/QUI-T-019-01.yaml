@@ -1,0 +1,24 @@
+schema_version: task/1
+id: QUI-T-019-01
+spec: QUI-S-019
+milestone: QUI-M-V1.0
+repo: quilombo
+title: Write receipts with the released binary
+objective: Add the pinned installer and make the emit-run-record action call the binary.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: .github/actions/emit-run-record/action.yml
+    symbol: action.yml
+    kind: file_new
+touch:
+  - scripts/install_pixies.sh
+  - .github/actions/emit-run-record/action.yml
+tests_frozen: []
+verify_commands:
+  - bun test
+done_when: The action writes a schema-valid receipt with the binary and tests pass.
+max_diff_lines: 750
+updated: "2026-12-30"
