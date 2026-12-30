@@ -13,8 +13,13 @@ resource "github_repository" "boiuna" {
   allow_rebase_merge     = false
   delete_branch_on_merge = true
 
+  # Creation-only: the first commit carries the Apache-2.0 LICENSE.
+  auto_init        = each.value.seed_license ? true : null
+  license_template = each.value.seed_license ? "apache-2.0" : null
+
   lifecycle {
     prevent_destroy = true
+    ignore_changes  = [auto_init, license_template]
   }
 }
 
