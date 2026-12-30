@@ -24,6 +24,11 @@ on:
         type: string
         required: false
         default: "default"
+      fallback:
+        description: Reserve engine when agy gives no answer (`codex`, signed in on the runner). Empty means none. Needs a tempo_ref that knows `--fallback`
+        type: string
+        required: false
+        default: ""
       tempo_ref:
         description: Pinned Xbuka/tempo SHA
         type: string
@@ -158,6 +163,7 @@ jobs:
         env:
           BUNDLE: ${{ needs.collect.outputs.bundle }}
           MODEL: ${{ inputs.model }}
+          FALLBACK: ${{ inputs.fallback }}
           HEAD_SHA: ${{ inputs.head_sha }}
         run: |
           set -euo pipefail
@@ -171,7 +177,10 @@ jobs:
           mkdir "$WORK/pull"
           printf '%s' "$BUNDLE" | base64 --decode | tar -xzf - -C "$WORK/pull"
           cd tempo
-          uv run --frozen tempo-review-pr \
+          RESERVE=()
+          if [ -n "$FALLBACK" ]; then RESERVE=(--fallback "$FALLBACK"); fi
+          # The guarded expansion: the macOS bash fails on an empty array under `set -u`.
+          uv run --frozen tempo-review-pr ${RESERVE[@]+"${RESERVE[@]}"} \
             --policy "$WORK/pull/policy.md" \
             --pull "$WORK/pull/pull.json" \
             --files "$WORK/pull/files.json" \
