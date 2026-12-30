@@ -1,0 +1,28 @@
+schema_version: task/1
+id: QUI-T-020-01
+spec: QUI-S-020
+milestone: QUI-M-V1.0
+repo: quilombo
+title: Run credentialed OpenTofu jobs from main only
+objective: Pull requests validate, and plan and apply use the stack environment from main.
+executor_hint: claude
+acs:
+  - AC-1
+anchors:
+  - path: .github/workflows/reusable-tofu.yml
+    symbol: plan
+    kind: config_key
+  - path: infra/github/environments.tf
+    symbol: github_repository_environment.stack
+    kind: config_key
+touch:
+  - .github/workflows/reusable-tofu.yml
+  - infra/github/environments.tf
+  - infra/github/README.md
+  - infra/gcp/README.md
+tests_frozen: []
+verify_commands:
+  - bun test
+done_when: Pull requests run no job with a secret and the environments are declared.
+max_diff_lines: 200
+updated: "2026-12-30"

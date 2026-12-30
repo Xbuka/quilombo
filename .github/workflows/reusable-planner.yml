@@ -5,8 +5,11 @@ name: Reusable Planner
 # default branch. The pull request is read as data and never executed.
 # Off until the caller passes `enabled: true`.
 # The caller grants `pull-requests: write` for the Questions artifact and the notice.
+# The commit uses the author app, boiuna-author (LAG-ADR-021): its key is a secret of the
+# caller's `agent-pr` environment, which only `main` may use. The caller still passes it by
+# name, `AUTHOR_APP_PRIVATE_KEY: ${{ secrets.AUTHOR_APP_PRIVATE_KEY }}`, or it arrives empty.
 # collect: decides if the comment counts. model: no token of this repository and no tool at
-# all (no web, file or shell). apply: checks the model output, commits it with the planner app.
+# all (no web, file or shell). apply: checks the model output, commits it with the author app.
 
 on:
   workflow_call:
@@ -24,14 +27,14 @@ on:
         type: string
         required: true
       app_client_id:
-        description: Client id of the planner GitHub App
+        description: Client id of boiuna-author (a public identifier). Empty stops the planner.
         type: string
         required: false
-        default: ""
+        default: "Iv23liDmBvgg7Q48d3Wn"
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: false
-      PLANNER_APP_PRIVATE_KEY:
+      AUTHOR_APP_PRIVATE_KEY:
         required: false
 
 permissions:
@@ -156,7 +159,7 @@ jobs:
     outputs:
       proposed: ${{ steps.run.outputs.proposed }}
     steps:
-      - name: Require the planner app before spending quota
+      - name: Require the author app before spending quota
         env:
           APP: ${{ inputs.app_client_id }}
         run: '[ -n "$APP" ]'
@@ -206,6 +209,7 @@ jobs:
     needs: [collect, model]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: agent-pr
     permissions:
       contents: read
       pull-requests: write
@@ -251,13 +255,13 @@ jobs:
           done
           mise x gitleaks@8.28.0 -- gitleaks detect --no-git --ignore-gitleaks-allow \
             --config quilombo/.gitleaks.toml --source scan --no-banner --redact
-      - name: Token of the planner app
+      - name: Token of the author app
         id: app
         if: steps.scan.outputs.changed == 'true'
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ inputs.app_client_id }}
-          private-key: ${{ secrets.PLANNER_APP_PRIVATE_KEY }}
+          private-key: ${{ secrets.AUTHOR_APP_PRIVATE_KEY }}
           permission-contents: write
       - name: Commit and publish the open questions
         if: steps.scan.outputs.changed == 'true'

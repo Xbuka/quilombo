@@ -53,10 +53,10 @@ gcloud projects get-iam-policy "$P" --flatten='bindings[].members' \
 gcloud billing budgets list --billing-account "$B"
 ```
 
-## Plan on pull requests, apply on merge
+## Validate on pull requests, apply on merge
 
 `.github/workflows/tofu-gcp.yml` (flow in `reusable-tofu.yml`, shared with `infra/oci`) uses two keyless accounts, declared in `access/`:
-`ec2-test-plan` (read-only, pull requests) and `ec2-test-apply` (pushes to `main` of this
+`ec2-test-plan` (read-only; no job of this stack plans with it now) and `ec2-test-apply` (pushes to `main` of this
 workflow only). If the plan deletes or replaces anything, the apply waits for the owner in the `destroy-approval` environment.
 
 **CI cannot apply these; run them by hand:** budget changes, the Workload Identity pool
@@ -67,9 +67,9 @@ and provider, any project role other than `roles/run.developer`, and `access/` i
 1. Finish the first apply above, so the state holds the existing resources.
 2. `cd infra/gcp/access`, export the state credentials, then
    `tofu init && tofu apply -var project_id=<project-id> -var billing_account_id=<billing-account-id>`.
-3. In the repository settings, add the secrets `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`,
-   `GCP_BILLING_ACCOUNT_ID` and `GCP_BUDGET_ID` (the `TOFU_STATE_*` secrets already exist).
-4. Create the environment `gcp` and limit its deployment branches to `main`.
+3. Check that the environment `gcp`, declared in `infra/github`, allows only `main`.
+4. Add to that environment the secrets `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`,
+   `GCP_BILLING_ACCOUNT_ID`, `GCP_BUDGET_ID` and the three `TOFU_STATE_*`.
 5. Set the repository variable `TOFU_GCP_ENABLED` to `true`.
 
 ### What this trusts
@@ -80,6 +80,7 @@ and provider, any project role other than `roles/run.developer`, and `access/` i
   change the two CI accounts, or change billing.
 - It can enable or disable APIs in the shared project and manage the two test accounts,
   including who may use them. Review changes to `infra/gcp/` as permission changes.
-- A pull request from a branch of this repository can edit the workflow and use the plan
-  account and the state credentials. The state key pair covers the whole bucket, the
-  `github-org` state included; this is already true of `tofu.yml`.
+- The state key pair covers the whole bucket, the `github-org` state included, so it is a
+  secret of the stack environments only.
+- A pull request from a branch of this repository can still edit a workflow and use the
+  read-only plan account, which the identity pool gives to any pull request.
