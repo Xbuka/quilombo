@@ -11,6 +11,7 @@
  *   - `Review`    (SHA-pinned): rubric review, blast radius, anti-slop, security
  *   - `Decisions` (SHA-pinned): non-obvious choices, dogfood fixes, deferred backlog
  *   - `Bench A-B` (`embedded_html`, SHA-pinned): optional paired bench / perf / UX report
+ *   - `Questions` (PR-level): the open round of a proposal that asks the owner (`LAG-ADR-018`)
  *
  * `publish` refuses, before any network request, files containing a `<script>` tag, an external
  * `src`/`href`, a local home path, or a gitleaks finding. Verifies `--sha` belongs to the PR
@@ -20,7 +21,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const NAMES = ["Contract", "Proof", "Review", "Decisions", "Bench A-B"] as const;
+export const NAMES = ["Contract", "Proof", "Review", "Decisions", "Bench A-B", "Questions"] as const;
+/** Artifacts of the pull request itself, not of one commit. */
+const PR_LEVEL: readonly string[] = ["Contract", "Questions"];
 export const TRIES = 3;
 const REPO_ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 
@@ -81,7 +84,7 @@ export function contentRules(
 /** Build the PR artifact payload (`type` always set; `commit_oid` omitted for `Contract` only). */
 export function request(name: string, file: string, body: string, sha: string | null): Record<string, unknown> {
   const type = name === "Bench A-B" || /\.html?$/i.test(extname(file)) ? "embedded_html" : "generic";
-  return name === "Contract" ? { body, type } : { body, type, commit_oid: sha };
+  return PR_LEVEL.includes(name) ? { body, type } : { body, type, commit_oid: sha };
 }
 
 function delayMs(res: Response, attempt: number): number {
@@ -129,7 +132,7 @@ export async function publish(api: Api, sleep: Sleep, args: PublishArgs): Promis
   if (!/^[\w.-]+\/[\w.-]+$/.test(args.repo)) {
     throw new Refused(`bad repo: ${args.repo}`);
   }
-  if (args.name !== "Contract" && !/^[0-9a-f]{40}$/.test(args.sha ?? "")) {
+  if (!PR_LEVEL.includes(args.name) && !/^[0-9a-f]{40}$/.test(args.sha ?? "")) {
     throw new Refused(`${args.name} needs --sha, a full 40-char commit SHA`);
   }
   let text = readFileSync(args.file, "utf8");
@@ -137,7 +140,7 @@ export async function publish(api: Api, sleep: Sleep, args: PublishArgs): Promis
   if (bad.length > 0) {
     throw new Refused(`refused ${basename(args.file)}: ${bad.join("; ")}`);
   }
-  if (args.name !== "Contract") {
+  if (!PR_LEVEL.includes(args.name)) {
     const prResp = await call(api, sleep, "GET", `repos/${args.repo}/pulls/${args.pr}`);
     const head = (prResp.json as { head: { sha: string } }).head.sha;
     if (!(await prCommits(api, sleep, args.repo, args.pr)).includes(args.sha as string)) {
