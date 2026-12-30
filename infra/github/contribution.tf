@@ -16,7 +16,7 @@ provider "restapi" {
 resource "restapi_object" "fork_pr_approval" {
   for_each = var.repos
 
-  object_id      = each.key
+  object_id      = github_repository.boiuna[each.key].name
   path           = "/repos/${var.github_org}/${each.key}/actions/permissions/fork-pr-contributor-approval"
   create_path    = "/repos/${var.github_org}/${each.key}/actions/permissions/fork-pr-contributor-approval"
   read_path      = "/repos/${var.github_org}/${each.key}/actions/permissions/fork-pr-contributor-approval"

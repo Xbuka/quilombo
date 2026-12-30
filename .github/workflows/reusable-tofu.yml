@@ -122,6 +122,8 @@ jobs:
           TF_VAR_auth: SecurityToken
           TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
           TF_VAR_namespace: ${{ secrets.OCI_NAMESPACE }}
+          # Keeps raw REST answers out of the public plan output.
+          API_DATA_IS_SENSITIVE: "true"
           # The github stack: one token for the github and the restapi providers.
           GITHUB_TOKEN: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
           REST_API_BEARER: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
@@ -191,6 +193,8 @@ jobs:
           TF_VAR_auth: SecurityToken
           TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
           TF_VAR_namespace: ${{ secrets.OCI_NAMESPACE }}
+          # Keeps raw REST answers out of the public plan output.
+          API_DATA_IS_SENSITIVE: "true"
           # The github stack: one token for the github and the restapi providers.
           GITHUB_TOKEN: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
           REST_API_BEARER: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
