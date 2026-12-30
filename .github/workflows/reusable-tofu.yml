@@ -1,7 +1,8 @@
 name: reusable-tofu
 
 # The one OpenTofu flow for every stack: validate and plan on pull requests, apply on
-# merge to main, refusing deletions. Stacks differ only in their directory and in how
+# merge to main, refusing deletions. OCI has no plan on pull requests: its keys live
+# in environments limited to main. Stacks differ only in their directory and in how
 # they authenticate. `<directory>/access`, where present, holds CI's own IAM and is
 # owner-applied.
 on:
@@ -72,7 +73,7 @@ jobs:
 
   plan:
     name: tofu-${{ inputs.name }}-plan
-    if: inputs.enabled && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    if: inputs.enabled && inputs.cloud != 'oci' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -93,13 +94,6 @@ jobs:
         with:
           workload_identity_provider: projects/${{ secrets.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-tofu/providers/quilombo
           service_account: ${{ inputs.plan_account }}@${{ secrets.GCP_PROJECT_ID }}.iam.gserviceaccount.com
-      - name: Authenticate to OCI (session token)
-        if: inputs.cloud == 'oci'
-        env:
-          OCI_IDENTITY_DOMAIN_URL: ${{ secrets.OCI_IDENTITY_DOMAIN_URL }}
-          OCI_CI_CLIENT: ${{ secrets.OCI_CI_CLIENT }}
-          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
-        run: bash infra/oci/ci_login.sh
       - name: Mint ephemeral GitHub App token
         id: app-token
         if: inputs.cloud == 'github' && (vars.TOFU_APP_CLIENT_ID != '' || vars.TOFU_APP_ID != '')
@@ -119,7 +113,7 @@ jobs:
           TF_VAR_project_number: ${{ secrets.GCP_PROJECT_NUMBER }}
           TF_VAR_billing_account_id: ${{ secrets.GCP_BILLING_ACCOUNT_ID }}
           TF_VAR_budget_id: ${{ secrets.GCP_BUDGET_ID }}
-          TF_VAR_auth: SecurityToken
+          TF_VAR_auth: ApiKey
           TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
           TF_VAR_namespace: ${{ secrets.OCI_NAMESPACE }}
           # Keeps raw REST answers out of the public plan output.
@@ -164,11 +158,12 @@ jobs:
         with:
           workload_identity_provider: projects/${{ secrets.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-tofu/providers/quilombo
           service_account: ${{ inputs.apply_account }}@${{ secrets.GCP_PROJECT_ID }}.iam.gserviceaccount.com
-      - name: Authenticate to OCI (session token)
+      - name: Authenticate to OCI (API key of the environment)
         if: inputs.cloud == 'oci'
         env:
-          OCI_IDENTITY_DOMAIN_URL: ${{ secrets.OCI_IDENTITY_DOMAIN_URL }}
-          OCI_CI_CLIENT: ${{ secrets.OCI_CI_CLIENT }}
+          OCI_API_KEY: ${{ secrets.OCI_API_KEY }}
+          OCI_API_USER_OCID: ${{ secrets.OCI_API_USER_OCID }}
+          OCI_API_FINGERPRINT: ${{ secrets.OCI_API_FINGERPRINT }}
           OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
         run: bash infra/oci/ci_login.sh
       - name: Mint ephemeral GitHub App token
@@ -190,7 +185,7 @@ jobs:
           TF_VAR_project_number: ${{ secrets.GCP_PROJECT_NUMBER }}
           TF_VAR_billing_account_id: ${{ secrets.GCP_BILLING_ACCOUNT_ID }}
           TF_VAR_budget_id: ${{ secrets.GCP_BUDGET_ID }}
-          TF_VAR_auth: SecurityToken
+          TF_VAR_auth: ApiKey
           TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
           TF_VAR_namespace: ${{ secrets.OCI_NAMESPACE }}
           # Keeps raw REST answers out of the public plan output.

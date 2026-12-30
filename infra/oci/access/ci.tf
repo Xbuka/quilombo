@@ -1,18 +1,14 @@
-# CI identities. A GitHub OIDC token is exchanged for a short-lived OCI session token
-# (UPST) that impersonates one service user, chosen by the `sub` claim. The exchange
-# also requires the client ID and secret of the confidential application below. The
-# secret is stored in this stack's state.
-#
-# `apply` and `records` rely on their GitHub environments being limited to `main`:
-# create those environments before the first run.
+# CI identities of the backup. Each job signs with the API key of its own user, kept
+# as a secret of a GitHub environment limited to `main`.
 
 locals {
   buckets    = [var.raw_bucket_name, var.records_bucket_name]
   any_bucket = "any {${join(", ", [for b in local.buckets : "target.bucket.name = '${b}'"])}}"
 
+  key_identities = toset(["apply", "records"])
+
   identities = {
     apply = {
-      subject = "${var.github_repository_subject}:environment:oci"
       # The first apply is the owner's, so no BUCKET_CREATE. Also no BUCKET_DELETE,
       # object permission or retention rule permission.
       grant = "{BUCKET_INSPECT, BUCKET_READ, BUCKET_UPDATE}"
@@ -20,13 +16,11 @@ locals {
       where = local.any_bucket
     }
     plan = {
-      subject = "${var.github_repository_subject}:pull_request"
-      grant   = "{BUCKET_INSPECT, BUCKET_READ}"
-      what    = "buckets"
-      where   = local.any_bucket
+      grant = "{BUCKET_INSPECT, BUCKET_READ}"
+      what  = "buckets"
+      where = local.any_bucket
     }
     records = {
-      subject = "${var.github_repository_subject}:environment:agent-backup"
       # `read objects` covers listing (OBJECT_INSPECT) and download (OBJECT_READ).
       grant = "read"
       what  = "objects"
@@ -67,30 +61,37 @@ resource "oci_identity_domains_app" "ci" {
   attribute_sets  = ["all"]
 }
 
-# One trust per issuer: each rule maps one exact subject to one service user.
-resource "oci_identity_domains_identity_propagation_trust" "github" {
-  idcs_endpoint = var.identity_domain_url
-  schemas       = ["urn:ietf:params:scim:schemas:oracle:idcs:IdentityPropagationTrust"]
-  name          = "boiuna-github-actions"
-  type          = "JWT"
-  active        = true
+# A tenancy takes one trust per token issuer and another project already holds the
+# one for GitHub, so CI signs with API keys. Service users cannot hold API keys, hence
+# regular users. The owner creates the key pairs; they are not in this state. `plan`
+# has no user: a pull request job cannot reach secrets of environments limited to main.
+# The service users and the application above are unused and can be removed later.
+resource "oci_identity_user" "ci" {
+  for_each = local.key_identities
 
-  issuer              = "https://token.actions.githubusercontent.com"
-  public_key_endpoint = "https://token.actions.githubusercontent.com/.well-known/jwks"
-  oauth_clients       = [oci_identity_domains_app.ci.name]
-  client_claim_name   = "aud"
-  client_claim_values = [var.oidc_audience]
+  compartment_id = var.tenancy_ocid
+  name           = "boiuna-backup-ci-${each.key}"
+  description    = "GitHub Actions ${each.key} job of the agent data backup."
+  email          = var.ci_user_emails[each.key]
+}
 
-  subject_type        = "User"
-  allow_impersonation = true
+resource "oci_identity_user_capabilities_management" "ci" {
+  for_each = local.key_identities
 
-  dynamic "impersonation_service_users" {
-    for_each = local.identities
-    content {
-      rule  = "sub eq ${impersonation_service_users.value.subject}"
-      value = oci_identity_domains_user.ci[impersonation_service_users.key].id
-    }
-  }
+  user_id = oci_identity_user.ci[each.key].id
+
+  can_use_api_keys             = true
+  can_use_auth_tokens          = false
+  can_use_console_password     = false
+  can_use_customer_secret_keys = false
+  can_use_smtp_credentials     = false
+}
+
+resource "oci_identity_user_group_membership" "ci_key" {
+  for_each = local.key_identities
+
+  group_id = oci_identity_group.ci[each.key].id
+  user_id  = oci_identity_user.ci[each.key].id
 }
 
 resource "oci_identity_group" "ci" {

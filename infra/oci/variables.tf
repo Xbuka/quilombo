@@ -5,7 +5,7 @@ variable "region" {
 }
 
 variable "auth" {
-  description = "Provider authentication: ApiKey locally, SecurityToken in CI."
+  description = "Provider authentication: ApiKey in CI, SecurityToken after `oci session authenticate`."
   type        = string
   default     = "ApiKey"
 }

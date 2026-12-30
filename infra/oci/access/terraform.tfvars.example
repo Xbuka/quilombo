@@ -2,4 +2,4 @@
 tenancy_ocid              = "<tenancy-ocid>"
 compartment_ocid          = "<compartment-ocid>"
 identity_domain_url       = "<default-domain-url>"
-github_repository_subject = "repo:<owner>@<owner-id>/<repo>@<repo-id>"
+ci_user_emails = { apply = "owner+backup-ci-apply@example.com", records = "owner+backup-ci-records@example.com" }

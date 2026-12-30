@@ -14,21 +14,28 @@ variable `TOFU_OCI_ENABLED` is `true`.
 
 ## Access
 
-| Identity | Obtained by | Can do, on the two backup buckets only |
+| Identity | Credential | Can do, on the two backup buckets only |
 | --- | --- | --- |
 | `boiuna-backup-mac` | API key on the Mac | create objects |
-| `boiuna-backup-plan` | job on a pull request | read bucket settings |
-| `boiuna-backup-apply` | job in environment `oci` (`main`) | update buckets |
-| `boiuna-backup-records` | job in environment `agent-backup` (`main`) | list and read the records bucket only |
+| `boiuna-backup-ci-apply` | API key, secret of environment `oci` (`main`) | read and update bucket settings |
+| `boiuna-backup-ci-records` | API key, secret of environment `agent-backup` (`main`) | list and read the records bucket only |
+
+CI uses API keys and not the GitHub token exchange: a tenancy takes one trust per
+token issuer, and another project already holds the one for GitHub. These are
+long-lived cloud keys in GitHub, which `ADR-011` wanted to avoid (`LAG-ADR-013`).
+
+**No plan on pull requests for this stack.** A pull request job cannot reach the
+secrets of an environment limited to `main`. Pull requests validate; the apply job
+plans, refuses deletions and applies.
 
 **What `apply` could do if a bad change were merged:** make a bucket public, move it to
 another compartment it has rights on, or change its settings. It has no permission to
 create or delete a bucket, or to read, write or delete objects.
 
-**What `plan` exposes:** a pull request from a branch of this repository can edit the
-workflow and use the plan identity, the OAuth client secret and the state credentials.
-Forks get none of them. The state key pair covers all of `boiuna-tfstate`, which is
-already true of the other stacks.
+**Unused leftovers of the token exchange:** the three `boiuna-backup-{apply,plan,records}`
+service users, the `boiuna-github-actions` application and the repository secrets
+`OCI_CI_CLIENT` and `OCI_IDENTITY_DOMAIN_URL`. Removing them is a later, owner-applied
+change.
 
 - `PutObject` on a new name needs only `OBJECT_CREATE`; replacing an object needs
   `OBJECT_OVERWRITE`, which is not granted. Uploads should still send
@@ -61,9 +68,11 @@ export TF_VAR_tenancy_ocid="$(awk -F= '/^\[boiuna\]/{p=1;next} /^\[/{p=0} p&&$1=
 export TF_VAR_compartment_ocid="$(oci iam compartment list -c "$TF_VAR_tenancy_ocid" --name boiuna --query 'data[0].id' --raw-output)"
 export TF_VAR_identity_domain_url="$(oci iam domain list -c "$TF_VAR_tenancy_ocid" --display-name Default --query 'data[0].url' --raw-output)"
 export TF_VAR_namespace="$(oci os ns get --query data --raw-output)"
-export TF_VAR_github_repository_subject="$(gh api repos/$R --jq '"repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"')"
+# The identity domain requires one unique e-mail per user; aliases of the owner work.
+export TF_VAR_mac_user_email='<owner>+boiuna-backup-mac@<domain>'
+export TF_VAR_ci_user_emails='{apply="<owner>+boiuna-backup-ci-apply@<domain>",records="<owner>+boiuna-backup-ci-records@<domain>"}'
 
-# 1. Identities, application and trust, then the buckets.
+# 1. Identities and policies, then the buckets.
 (cd infra/oci/access && tofu init && tofu plan -out=tfplan && tofu apply tfplan)
 (cd infra/oci && tofu init && tofu plan -out=tfplan && tofu apply tfplan)
 
@@ -78,44 +87,33 @@ for e in oci agent-backup; do
   gh api -X POST repos/$R/environments/$e/deployment-branch-policies -f name=main -f type=branch
 done
 
-# 4. Secrets. Repository level, because the pull request plan needs them.
+# 4. Repository secrets of the stack inputs.
 printf %s "$TF_VAR_tenancy_ocid" | gh secret set OCI_TENANCY_OCID -R $R
 printf %s "$TF_VAR_compartment_ocid" | gh secret set OCI_COMPARTMENT_OCID -R $R
 printf %s "$TF_VAR_namespace" | gh secret set OCI_NAMESPACE -R $R
-printf %s "$TF_VAR_identity_domain_url" | gh secret set OCI_IDENTITY_DOMAIN_URL -R $R
-(cd infra/oci/access && tofu output -raw ci_oauth_client) | gh secret set OCI_CI_CLIENT -R $R
 
-# 5. Turn plan and apply on.
+# 5. One API key per CI identity (apply -> environment oci, records -> agent-backup):
+#    generate with openssl in a private temporary directory, upload the public half
+#    with `oci iam user api-key upload`, keep a copy in the Keychain
+#    (service boiuna.xbuka.oci.backup-<job>), set the environment secrets OCI_API_KEY,
+#    OCI_API_USER_OCID and OCI_API_FINGERPRINT from stdin, and delete the files.
+
+# 6. Turn apply on, only once this flow is on main.
 gh variable set TOFU_OCI_ENABLED -R $R -b true
 oci session terminate --profile boiuna
 ```
 
-Read both plans before applying. A Free identity domain allows two custom
-applications; this stack uses one. The GitHub `sub` format was not exercised: if the
-first login is refused, compare the trust rules with the claim of a real token.
-
-## Where the client secret is kept
-
-In the state of `access/` (`boiuna-tfstate`, key `oci-agent-backup-access/`), in clear
-text, and in old versions of that object. The bucket is private and versioned. It is
-not private from this repository's jobs: the state key pair, a repository secret,
-reads the whole bucket. The pull request plan is given the client secret anyway, and
-the secret alone opens no data, because the exchange also needs a GitHub token whose
-`sub` matches a trust rule. To rotate it, regenerate it in the application, apply
-`access/` again and repeat the last secret command.
+Read both plans before applying. To rotate a key, upload a new one, replace the two
+secrets and the Keychain copy, then delete the old one from the user.
 
 ## What differs from `infra/gcp`, and why
 
-Only authentication. Google Cloud accepts the GitHub token with no stored secret; the
-OCI token exchange also requires an OAuth client secret (`OCI_CI_CLIENT`), and
-`ci_login.sh` does the exchange because no pinned action is used for it.
-
-The GitHub `sub` format for these jobs was not exercised. Repositories created after
-2026-07-15 use `repo:<owner>@<id>/<repo>@<id>:...`; if the first login is refused,
-compare with the claim of a real token.
+Google Cloud accepts the GitHub token with no stored secret. OCI signs with a stored
+API key (see Access), so this stack also has no plan on pull requests.
 
 ## Later
 
 - Mac (phase 3): create an API key pair, add the public key to `boiuna-backup-mac`,
   keep the private key in the Keychain.
-- CI (phase 4): the medallion job runs in `agent-backup` and reuses `ci_login.sh`.
+- CI (phase 4): the medallion job runs in environment `agent-backup` and reuses
+  `ci_login.sh` with that environment's key.
