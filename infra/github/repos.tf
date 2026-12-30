@@ -13,6 +13,15 @@ resource "github_repository" "boiuna" {
   allow_rebase_merge     = false
   delete_branch_on_merge = true
 
+  security_and_analysis {
+    secret_scanning {
+      status = "enabled"
+    }
+    secret_scanning_push_protection {
+      status = "enabled"
+    }
+  }
+
   lifecycle {
     prevent_destroy = true
   }

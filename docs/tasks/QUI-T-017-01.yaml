@@ -1,0 +1,28 @@
+schema_version: task/1
+id: QUI-T-017-01
+spec: QUI-S-017
+milestone: QUI-M-V1.0
+repo: quilombo
+title: Enable secret scanning and push protection from OpenTofu
+objective: Declare both features on every managed repository and confirm the applied state.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: infra/github/repos.tf
+    symbol: github_repository.boiuna
+    kind: section
+touch:
+  - infra/github/repos.tf
+  - infra/github/README.md
+  - docs/milestones/v1.0.yaml
+  - docs/specs/QUI-S-017-repo-settings-opentofu.yaml
+  - docs/tasks/QUI-T-017-01.yaml
+tests_frozen: []
+verify_commands:
+  - mise run test
+  - mise run validate-adlc
+done_when: The plan has nothing to destroy, the eight repositories show both features enabled and the next plan shows no changes.
+max_diff_lines: 200
+updated: "2026-12-30"
