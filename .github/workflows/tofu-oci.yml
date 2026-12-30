@@ -31,7 +31,5 @@ jobs:
       cloud: oci
       directory: infra/oci
       environment: oci
-      # First run by API key: read the plan before letting it apply.
-      hold: true
       enabled: true
     secrets: inherit

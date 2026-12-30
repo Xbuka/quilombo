@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Writes the ~/.oci/config profile the provider reads, from the API key of the job's
-# environment. Prints no secret. Fails when any of the four inputs is missing.
+# environment. Prints no secret. Fails closed when any of the four inputs is missing.
 set -euo pipefail
 : "${OCI_API_KEY:?}" "${OCI_API_USER_OCID:?}" "${OCI_API_FINGERPRINT:?}" "${OCI_TENANCY_OCID:?}"
 
