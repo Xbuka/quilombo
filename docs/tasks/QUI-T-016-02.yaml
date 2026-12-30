@@ -24,6 +24,6 @@ verify_commands:
   - mise run test
   - mise run validate-adlc
   - mise run lint-workflows
-done_when: Tests cover both cases and the draft pull request is green.
+done_when: Tests cover the outsider case, the pull request is green and the cancel case is checked on GitHub after merge.
 max_diff_lines: 200
 updated: "2026-12-30"
