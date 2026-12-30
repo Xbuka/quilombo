@@ -23,14 +23,17 @@ esac
 
 ARCHIVE="chapeleira-${VERSION}-${TARGET}.tar.gz"
 mkdir -p "$DEST"
-curl -fsSL --retry 3 -o "$DEST/$ARCHIVE" \
+trap 'rm -f "$DEST/$ARCHIVE"' EXIT
+curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$DEST/$ARCHIVE" \
   "https://github.com/Xbuka/chapeleira/releases/download/${VERSION}/${ARCHIVE}"
-ACTUAL="$(shasum -a 256 "$DEST/$ARCHIVE" | cut -d' ' -f1)"
+if command -v sha256sum >/dev/null; then
+  ACTUAL="$(sha256sum "$DEST/$ARCHIVE" | cut -d' ' -f1)"
+else
+  ACTUAL="$(shasum -a 256 "$DEST/$ARCHIVE" | cut -d' ' -f1)"
+fi
 if [ "$ACTUAL" != "$SHA256" ]; then
   echo "install_pixies: checksum mismatch for $ARCHIVE" >&2
-  rm -f "$DEST/$ARCHIVE"
   exit 1
 fi
 tar -xzf "$DEST/$ARCHIVE" -C "$DEST" pixies
-rm -f "$DEST/$ARCHIVE"
 echo "$DEST/pixies"
