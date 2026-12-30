@@ -24,8 +24,8 @@ terraform {
   }
 }
 
-# Locally: the owner's API key profile. In CI: a session token profile written by
-# ci_login.sh. No credential is declared here.
+# Locally: the owner's profile. In CI: an API key profile written by ci_login.sh.
+# No credential is declared here.
 provider "oci" {
   region              = var.region
   auth                = var.auth

@@ -11,10 +11,10 @@ owner_only: true
 depends_on: []
 in_scope:
   - Declare the raw and records buckets with explicit tier, access, versioning and retention settings
-  - Declare a create-only identity for the Mac and a records read-only identity for CI through GitHub OIDC
-  - Declare in an owner-applied access stack the plan and apply identities of CI, the OAuth application and the GitHub trust
+  - Declare a create-only identity for the Mac and a records read-only identity for CI that signs with an API key of an environment limited to main
+  - Declare in an owner-applied access stack the apply and records identities of CI
   - Move the GCP plan and apply jobs to one reusable OpenTofu workflow without changing what they do
-  - Plan on pull requests and apply the bucket stack on merge through that workflow, off until the owner enables it
+  - Apply the bucket stack on merge through that workflow, off until the owner enables it, with no plan on pull requests for OCI
 out_of_scope:
   - Applying anything from an agent, or the access stack from CI
   - Creating API keys, GitHub environments or secrets
@@ -24,7 +24,7 @@ anchors:
     symbol: oci_identity_policy
     kind: file_new
   - path: infra/oci/access/ci.tf
-    symbol: oci_identity_domains_identity_propagation_trust
+    symbol: oci_identity_user
     kind: file_new
 verify_layers:
   - contract

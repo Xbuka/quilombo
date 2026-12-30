@@ -51,18 +51,7 @@ variable "mac_user_email" {
   sensitive   = true
 }
 
-variable "github_repository_subject" {
-  description = "Repository part of the GitHub `sub` claim: repo:<owner>@<owner-id>/<repo>@<repo-id>."
-  type        = string
-
-  validation {
-    condition     = can(regex("^repo:[^*: ]+/[^*: ]+$", var.github_repository_subject))
-    error_message = "github_repository_subject must name one repository, without wildcards or a suffix."
-  }
-}
-
-variable "oidc_audience" {
-  description = "Audience the workflows request for their GitHub OIDC token."
-  type        = string
-  default     = "boiuna-oci"
+variable "ci_user_emails" {
+  description = "E-mail of each CI user, by job name (apply, records). The identity domain requires a unique one."
+  type        = map(string)
 }
