@@ -1,0 +1,259 @@
+name: zz-r-a
+
+# Reviews a pull request with tempo/saci and the Antigravity CLI (agy) signed in on the
+# owner's Mac runner, against lago's REVIEW.md, and publishes the `auto-review` status.
+# Same pattern as reusable-proposal-judge.yml (LAG-ADR-014). Call it from
+# `pull_request_target`: the workflow then comes from the base branch, so a PR cannot edit
+# its own reviewer. The PR is never checked out or executed: a hosted job fetches its text,
+# and only that text reaches the Mac. Fork PRs never do.
+# One comment per pull request, replaced on every run; only an approval carries the rubric
+# header. It is posted by the reviewer's own GitHub App when variable
+# REVIEWER_APP_CLIENT_ID and secret REVIEWER_APP_PRIVATE_KEY exist. The artifact gate does
+# not trust that app yet (LAG-T-012-03), so for now the review is advisory.
+
+on:
+  workflow_call:
+    inputs:
+      model:
+        description: agy model slug, or `default` for the one set on the Mac
+        type: string
+        required: false
+        default: "default"
+      tempo_ref:
+        description: Pinned Xbuka/tempo SHA
+        type: string
+        required: false
+        default: "4192aa73d676222897068493b283026be2020d63"
+      runner_labels:
+        description: JSON array of labels of the runner where agy is signed in
+        type: string
+        required: false
+        default: '["self-hosted", "macOS", "ARM64", "agy-judge"]'
+
+    secrets:
+      REVIEWER_APP_PRIVATE_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    name: collect
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+    outputs:
+      bundle: ${{ steps.fetch.outputs.bundle }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Mark the status pending
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" -f state=pending \
+            -f context=auto-review -f description="Reviewing" -f target_url="$RUN_URL" >/dev/null
+
+      - name: Withdraw the earlier review
+        shell: bash
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2016 # literal backticks for Markdown
+          printf '<!-- auto-review -->\nReviewing `%s`. [Run](%s).\n' "$HEAD_SHA" "$RUN_URL" > waiting.md
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments?per_page=100" \
+            --jq '.[] | select(.user.type == "Bot" and (.body | startswith("<!-- auto-review -->"))) | .id' |
+          while read -r id; do
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${id}" -F body=@waiting.md >/dev/null ||
+              echo "::warning::Could not withdraw an earlier review."
+          done
+
+      - name: Fetch the pull request as text
+        id: fetch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir bundle
+          # Against another base the diff can hide what a later retarget would merge.
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" > pr.json
+          if [ "$(jq -r .base.ref pr.json)" != "$DEFAULT_BRANCH" ]; then
+            echo "::error::Only pull requests into the default branch are reviewed."
+            exit 1
+          fi
+          jq '{title, body}' pr.json > bundle/pull.json
+          gh api -H "Accept: application/vnd.github.raw+json" repos/Xbuka/lago/contents/REVIEW.md > bundle/policy.md
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/files?per_page=100" \
+            --jq '.[] | {filename, status, previous_filename, patch, additions, deletions, changes} | with_entries(select(.value != null))' |
+            jq -s . > bundle/files.json
+          if [ "$(jq length bundle/files.json)" -ne "$(jq -r .changed_files pr.json)" ]; then
+            echo "::error::Could not list every changed file."
+            exit 1
+          fi
+          # The list is of the current head: it must still be this one.
+          if [ "$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq .head.sha)" != "$HEAD_SHA" ]; then
+            echo "::error::The PR moved while this run was starting."
+            exit 1
+          fi
+          BUNDLE="$(tar -czf - -C bundle pull.json files.json policy.md | base64 -w0)"
+          if [ "${#BUNDLE}" -gt 500000 ]; then
+            echo "::error::The pull request is too large to review."
+            exit 1
+          fi
+          echo "bundle=${BUNDLE}" >> "$GITHUB_OUTPUT"
+
+  review:
+    name: review
+    needs: collect
+    runs-on: ${{ fromJSON(inputs.runner_labels) }}
+    timeout-minutes: 30
+    # No write scope here: this job reads untrusted text on a personal machine.
+    permissions:
+      contents: read
+    outputs:
+      comment: ${{ steps.result.outputs.comment }}
+      approved: ${{ steps.result.outputs.approved }}
+      needs_owner: ${{ steps.result.outputs.needs_owner }}
+    steps:
+      - name: Mask home path in log
+        run: echo "::add-mask::$HOME"
+
+      - name: Checkout tempo (pinned)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Xbuka/tempo
+          ref: ${{ inputs.tempo_ref }}
+          path: tempo
+          persist-credentials: false
+
+      - name: Setup mise
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          working_directory: tempo
+          install_args: python@3.13 uv@latest
+
+      - name: Review
+        shell: bash
+        env:
+          BUNDLE: ${{ needs.collect.outputs.bundle }}
+          MODEL: ${{ inputs.model }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin"
+          if ! command -v agy >/dev/null; then
+            echo "::error::agy is not on the runner's PATH."
+            exit 2
+          fi
+          WORK="$(mktemp -d "${RUNNER_TEMP}/review.XXXXXX")"
+          echo "REVIEW_WORK=${WORK}" >> "$GITHUB_ENV"
+          mkdir "$WORK/pull"
+          printf '%s' "$BUNDLE" | base64 --decode | tar -xzf - -C "$WORK/pull"
+          cd tempo
+          uv run --frozen tempo-review-pr \
+            --policy "$WORK/pull/policy.md" \
+            --pull "$WORK/pull/pull.json" \
+            --files "$WORK/pull/files.json" \
+            --head "$HEAD_SHA" \
+            --model "$MODEL" \
+            --out "$WORK/review.md" \
+            --result "$WORK/result.json"
+
+      - name: Hand over the review
+        id: result
+        if: always() && env.REVIEW_WORK != ''
+        shell: bash
+        run: |
+          export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin"
+          if [ -f "$REVIEW_WORK/review.md" ] && [ -f "$REVIEW_WORK/result.json" ]; then
+            {
+              echo "comment=$(head -c 60000 "$REVIEW_WORK/review.md" | base64 | tr -d '\n')"
+              echo "approved=$(jq -r '.approved == true' "$REVIEW_WORK/result.json")"
+              echo "needs_owner=$(jq -r '.needs_owner == true' "$REVIEW_WORK/result.json")"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+  report:
+    name: report
+    needs: [collect, review]
+    if: always() && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+      pull-requests: write
+      statuses: write
+    env:
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      COMMENT: ${{ needs.review.outputs.comment }}
+      APPROVED: ${{ needs.review.outputs.approved }}
+      NEEDS_OWNER: ${{ needs.review.outputs.needs_owner }}
+      REVIEW: ${{ needs.review.result }}
+    steps:
+      - name: Mint the reviewer App token
+        id: app-token
+        if: vars.REVIEWER_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.REVIEWER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.REVIEWER_APP_PRIVATE_KEY }}
+          permission-issues: write
+          permission-pull-requests: write
+
+      - name: Ask for the owner
+        if: always() && env.NEEDS_OWNER == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/labels" -f 'labels[]=needs-owner' >/dev/null
+
+      - name: Publish the review
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          BOT: ${{ steps.app-token.outputs.app-slug || 'github-actions' }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2016 # literal backticks for Markdown
+          {
+            echo "<!-- auto-review -->"
+            if [ -n "$COMMENT" ]; then
+              printf '%s' "$COMMENT" | base64 --decode
+            else
+              printf '### Automated review: not an approval\nCommit `%s` was not reviewed.\n' "$HEAD_SHA"
+            fi
+            printf '\n[Run](%s).\n' "$RUN_URL"
+          } > comment.md
+          cat comment.md >> "$GITHUB_STEP_SUMMARY"
+          ID="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments?per_page=100" \
+            --jq ".[] | select(.user.login == \"${BOT}[bot]\" and (.body | startswith(\"<!-- auto-review -->\"))) | .id" | sed -n 1p)"
+          if [ -n "$ID" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${ID}" -F body=@comment.md >/dev/null
+          else
+            gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" -F body=@comment.md >/dev/null
+          fi
+
+      - name: Publish the status
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB: ${{ job.status }}
+        shell: bash
+        run: |
+          STATE=failure DESC="Not reviewed, see the run"
+          if [ "$JOB" = "success" ] && [ "$REVIEW" = "success" ] && [ "$APPROVED" = "true" ] && [ "$NEEDS_OWNER" = "false" ]; then
+            STATE=success DESC="Approved"
+          elif [ "$NEEDS_OWNER" = "true" ]; then
+            DESC="Needs the owner"
+          elif [ "$APPROVED" = "false" ]; then
+            DESC="Changes requested"
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" -f state="$STATE" \
+            -f context=auto-review -f description="$DESC" -f target_url="$RUN_URL" >/dev/null

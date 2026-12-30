@@ -1,0 +1,16 @@
+name: zz-bisect-e
+on:
+  push:
+    branches:
+      - claude/scratch-review-bisect
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+  statuses: write
+jobs:
+  t:
+    if: github.event_name == 'pull_request_target'
+    uses: ./.github/workflows/zz-bisect-r-e.yml
+    secrets:
+      REVIEWER_APP_PRIVATE_KEY: ${{ secrets.REVIEWER_APP_PRIVATE_KEY }}
