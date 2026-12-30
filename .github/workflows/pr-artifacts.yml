@@ -26,11 +26,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout quilombo v0.1.0 (canonical rule)
+      - name: Checkout quilombo (canonical rule)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Xbuka/quilombo
-          ref: 16f95683b13e28b4aa3c1f8489318916859318a9 # v0.1.0
+          ref: 7576f60fb8835a8c13f6f7520be2e8705f71bda1 # QUI-T-016-02
           persist-credentials: false
           sparse-checkout: |
             scripts
