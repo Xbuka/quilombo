@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Api, Response } from "./pr_artifacts";
 import { evaluate } from "./pr_artifacts_check";
@@ -103,7 +105,12 @@ describe("pr_artifacts_auto", () => {
   });
 
   test("falls back to the active milestone", () => {
-    expect(activeMilestone(ROOT)).toBe("v0.4");
+    const repo = mkdtempSync(join(tmpdir(), "active-"));
+    mkdirSync(join(repo, "docs", "milestones"), { recursive: true });
+    writeFileSync(join(repo, "docs", "milestones", "a.yaml"), "status: done\n");
+    writeFileSync(join(repo, "docs", "milestones", "b.yaml"), "status: active\n");
+    expect(activeMilestone(repo)).toBe("b");
+    rmSync(repo, { recursive: true, force: true });
     expect(activeMilestone("/nonexistent")).toBeNull();
   });
 

@@ -50,6 +50,20 @@ describe("pr_artifacts_check evaluation", () => {
     expect(evaluate(makePr("x"), [blocking, ...REVIEW_COMMENT], FULL, COMMITS).state).toBe("success");
   });
 
+  test("reads the reviewer app's verdict without the rubric header", () => {
+    const auto = (verdict: string, sha = HEAD, login = "boiuna-reviewer[bot]") => ({
+      body: `<!-- auto-review -->\n### Automated review: not an approval\nCommit \`${sha}\`\n\n**Verdict: ${verdict}**\n`,
+      user: { login },
+    });
+    const owner = { ownerApproved: true };
+    expect(evaluate(makePr("x"), [auto("needs the owner")], FULL, COMMITS).state).toBe("failure");
+    expect(evaluate(makePr("x"), [auto("needs the owner")], FULL, COMMITS, owner).state).toBe("success");
+    expect(evaluate(makePr("x"), [...REVIEW_COMMENT, auto("changes requested")], FULL, COMMITS, owner).state).toBe("failure");
+    for (const ignored of [auto("needs the owner", OLD), auto("needs the owner", HEAD, "someone")]) {
+      expect(evaluate(makePr("x"), [ignored], FULL, COMMITS, owner).state).toBe("pending");
+    }
+  });
+
   test("keeps needs-owner red until the owner approved HEAD", () => {
     const pr = makePr("x", ["needs-owner"]);
     expect(evaluate(pr, REVIEW_COMMENT, FULL, COMMITS).state).toBe("failure");
@@ -69,6 +83,8 @@ describe("pr_artifacts_check evaluation", () => {
     expect(evaluate(makePr("x"), REVIEW_COMMENT, FULL, COMMITS, { paused: true }).state).toBe("success");
     expect(pauses("---\nrepo: lago\npause: true\n---\n")).toBe(true);
     expect(pauses("---\npause: false\n---\npause: true\n")).toBe(false);
+    expect(pauses("---\npause: true # incident\n---\n")).toBe(true);
+    expect(() => pauses("no frontmatter")).toThrow();
   });
 });
 

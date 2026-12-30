@@ -118,7 +118,8 @@ const PRESET = /^## Decisions\n(- Opened by Renovate under the shared rules[^\n]
 
 /** A Renovate body quotes release notes: only the section the shared preset writes counts. */
 export function presetDecisions(body: string | null): string | null {
-  return PRESET.exec((body ?? "").replace(/\r/g, ""))?.[1] ?? null;
+  const own = (body ?? "").replace(/\r/g, "").split(/^### Release Notes$/m)[0];
+  return PRESET.exec(own)?.[1] ?? null;
 }
 
 /** File stem of the milestone marked active, for a PR that names none. */

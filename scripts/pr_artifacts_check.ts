@@ -6,8 +6,9 @@
  * Fail-closed rules (LAG-ADR-016):
  *   R1 Contract            every PR
  *   R2 Proof               every PR, pinned to HEAD SHA
- *   R3 Review, Decisions   every PR, pinned to HEAD SHA. The latest rubric review of HEAD by a
- *                          trusted login that is not the PR author must say `**Verdict: approve**`
+ *   R3 Review, Decisions   every PR, pinned to HEAD SHA. The latest review of HEAD by a trusted
+ *                          login that is not the PR author must say `**Verdict: approve**`, or
+ *                          `needs the owner`, which counts as R5
  *   R4 Bench A-B           label `bench` or `perf`, pinned to a commit of the PR
  *   R5 needs-owner         red until the owner's GitHub review approves HEAD
  *   R6 pause               `pause: true` in the lago intent keeps update PRs red
@@ -34,6 +35,7 @@ export interface Gate {
 export interface Comment {
   body: string | null;
   user?: { login?: string } | null;
+  updated_at?: string;
 }
 export interface Artifact {
   name: string;
@@ -56,20 +58,25 @@ export const CONTEXT = "pr-artifacts";
 export const JUDGE_ONLY = "<!-- pr-artifacts:judge-only -->";
 const RUBRIC_HEADER = /^#{1,3}\s*Review:\s*rubric v\d+/m;
 const REVIEWED_SHA = /Reviewed SHA `([0-9a-f]{7,40})`/;
-const APPROVE = /^\*\*Verdict: approve\*\*\s*$/m;
+// The first verdict line decides: finding text is indented, so it cannot start a line.
+const VERDICT = /^\*\*Verdict: (approve|needs the owner|changes requested)\*\*\s*$/m;
+export const REVIEWER = "boiuna-reviewer[bot]";
+// The reviewer app keeps the rubric header for clean approvals, so older gates never count the rest.
+const AUTO_COMMIT = /^<!-- auto-review -->\r?\n### Automated review[^\n]*\r?\nCommit `([0-9a-f]{40})`/;
 /** Same logins as CODEOWNERS. */
 export const OWNERS = ["EduardoShibukawa"];
 
-/** A rubric review comment matching the current PR head SHA. */
+/** A review of exactly this head: a rubric review, or a verdict of the reviewer app. */
 export function reviewedHead(head: string, comments: Comment[]): boolean {
   return comments.some((c) => {
     const body = c.body ?? "";
+    if (c.user?.login === REVIEWER && AUTO_COMMIT.exec(body)?.[1] === head && VERDICT.test(body)) return true;
     const sha = REVIEWED_SHA.exec(body)?.[1];
     return RUBRIC_HEADER.test(body) && sha !== undefined && head.startsWith(sha);
   });
 }
 
-const TRUSTED_BOTS = new Set(["boiuna-reviewer[bot]", "claude[bot]"]);
+const TRUSTED_BOTS = new Set([REVIEWER, "claude[bot]"]);
 
 /**
  * The rubric reviews of `head` written by someone who can push. `author_association` is not
@@ -92,7 +99,8 @@ export async function trustedReviews<T extends Comment>(
       if (known.get(login)) trusted.push(c);
     }
   }
-  return trusted;
+  // Oldest first by last edit: the reviewer replaces its comment in place.
+  return trusted.sort((a, b) => (a.updated_at ?? "").localeCompare(b.updated_at ?? ""));
 }
 
 export const hasWrite = (permission: unknown): boolean => permission === "admin" || permission === "write";
@@ -102,8 +110,12 @@ export function isUpdatePr(pr: Pr): boolean {
   return pr.head.ref.startsWith("renovate/") || pr.labels.some((l) => l.name === "dependencies");
 }
 
-export const pauses = (intent: string): boolean =>
-  /^pause:\s*true\s*$/m.test(/^---\r?\n([\s\S]*?)\r?\n---/.exec(intent)?.[1] ?? "");
+export function pauses(intent: string): boolean {
+  const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(intent)?.[1];
+  // No readable frontmatter stops the run rather than lifting the pause.
+  if (front === undefined) throw new Error("intent has no frontmatter");
+  return (Bun.YAML.parse(front) as { pause?: unknown } | null)?.pause === true;
+}
 
 /** True when an owner's latest decisive review approves exactly `head`. */
 export function ownerApproved(head: string, reviews: PrReview[]): boolean {
@@ -137,14 +149,18 @@ export function evaluate(pr: Pr, comments: Comment[], artifacts: Artifact[], com
     if (missing.length > 0) return absent(missing);
     return { state: "pending", missing, description: "waiting for review" };
   }
-  if (!APPROVE.test(review.body ?? "")) return red("the review does not approve this commit", missing);
+  const verdict = VERDICT.exec(review.body ?? "")?.[1];
+  if (verdict !== "approve" && verdict !== "needs the owner") {
+    return red("the review does not approve this commit", missing);
+  }
   const bench = pr.labels.some((l) => l.name === "bench" || l.name === "perf");
   if (bench && !pinnedTo("Bench A-B", (s) => prShas.has(s), "embedded_html")) missing.push("Bench A-B");
   for (const n of ["Review", "Decisions"]) {
     if (!pinnedTo(n, (s) => s === head)) missing.push(n);
   }
   if (missing.length > 0) return absent(missing);
-  if (pr.labels.some((l) => l.name === "needs-owner") && !gate.ownerApproved) {
+  const needsOwner = verdict === "needs the owner" || pr.labels.some((l) => l.name === "needs-owner");
+  if (needsOwner && !gate.ownerApproved) {
     return red("needs-owner: waiting for the owner's approval of this commit");
   }
   return { state: "success", missing, description: "all artifacts present" };
