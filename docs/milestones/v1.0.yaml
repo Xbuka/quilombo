@@ -35,10 +35,10 @@ nfr_tradeoffs:
   mitigation: Keep the folder small and apply it by hand only.
 specs:
   - QUI-S-015
-  - QUI-S-021
   - QUI-S-016
   - QUI-S-017
   - QUI-S-018
+  - QUI-S-021
   - QUI-S-019
 status: planned
 related:

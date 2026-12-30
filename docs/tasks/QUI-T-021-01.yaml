@@ -12,6 +12,9 @@ anchors:
   - path: .github/workflows/reusable-auto-review.yml
     symbol: report
     kind: config_key
+  - path: infra/github/reviewer_environment.tf
+    symbol: github_repository_environment.reviewer
+    kind: file_new
 touch:
   - .github/workflows/reusable-auto-review.yml
   - infra/github/reviewer_environment.tf
