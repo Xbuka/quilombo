@@ -35,7 +35,7 @@ resource "oci_identity_policy" "mac" {
   description    = "Create-only access to the two backup buckets."
 
   statements = [
-    for bucket in oci_objectstorage_bucket.backup :
-    "Allow group id ${oci_identity_group.mac.id} to {OBJECT_CREATE} in compartment id ${var.compartment_ocid} where target.bucket.name = '${bucket.name}'"
+    for bucket in [var.raw_bucket_name, var.records_bucket_name] :
+    "Allow group id ${oci_identity_group.mac.id} to {OBJECT_CREATE} in compartment id ${var.compartment_ocid} where target.bucket.name = '${bucket}'"
   ]
 }

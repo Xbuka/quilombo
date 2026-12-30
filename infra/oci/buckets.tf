@@ -1,9 +1,5 @@
 # Two buckets, so that the CI grant does not depend on an object name (ADR-011 §3).
 # No lifecycle policy: nothing is deleted by age.
-data "oci_objectstorage_namespace" "this" {
-  compartment_id = var.tenancy_ocid
-}
-
 locals {
   buckets = {
     raw = {
@@ -23,7 +19,7 @@ resource "oci_objectstorage_bucket" "backup" {
   for_each = local.buckets
 
   compartment_id = var.compartment_ocid
-  namespace      = data.oci_objectstorage_namespace.this.namespace
+  namespace      = var.namespace
   name           = each.value.name
 
   access_type           = "NoPublicAccess"

@@ -1,28 +1,31 @@
 variable "region" {
   description = "Region of the buckets. Always Free Object Storage applies to the home region."
   type        = string
+  default     = "sa-saopaulo-1"
+}
+
+variable "auth" {
+  description = "Provider authentication: ApiKey locally, SecurityToken in CI."
+  type        = string
+  default     = "ApiKey"
 }
 
 variable "config_file_profile" {
-  description = "Profile in ~/.oci/config used by the owner to apply this stack."
+  description = "Profile in ~/.oci/config."
   type        = string
   default     = "DEFAULT"
 }
 
-variable "tenancy_ocid" {
-  description = "Tenancy OCID. Users and groups live at the tenancy level."
-  type        = string
-  sensitive   = true
-}
-
 variable "compartment_ocid" {
-  description = "Existing compartment that holds the buckets and their policies."
+  description = "Existing compartment that holds the buckets."
   type        = string
   sensitive   = true
 }
 
-variable "identity_domain_url" {
-  description = "URL of the Default identity domain (Identity > Domains > Domain URL)."
+# A variable and not a data source: bucket IDs contain it, and a secret is masked in
+# public CI logs.
+variable "namespace" {
+  description = "Object Storage namespace of the tenancy (oci os ns get)."
   type        = string
   sensitive   = true
 }
@@ -60,32 +63,4 @@ variable "records_retention_days" {
   description = "Retention rule of the records bucket, in days. 0 declares no rule."
   type        = number
   default     = 0
-}
-
-variable "mac_user_email" {
-  description = "E-mail of the Mac upload user, if the identity domain requires one."
-  type        = string
-  default     = null
-  sensitive   = true
-}
-
-variable "ci_oauth_client_id" {
-  description = "Client ID of the confidential application the owner creates for the token exchange. The client secret never enters this stack."
-  type        = string
-}
-
-variable "github_subject" {
-  description = "Exact `sub` claim of the CI job allowed to read records: one repository and one GitHub environment."
-  type        = string
-
-  validation {
-    condition     = can(regex("^repo:[^* ]+:environment:[^* ]+$", var.github_subject))
-    error_message = "github_subject must name one repository and one environment, without wildcards."
-  }
-}
-
-variable "oidc_audience" {
-  description = "Audience the workflow requests for its GitHub OIDC token."
-  type        = string
-  default     = "boiuna-agent-backup"
 }

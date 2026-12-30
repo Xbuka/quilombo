@@ -1,77 +1,87 @@
-# Agent data backup storage (`ADR-011`, `QUI-S-015`)
+# Agent data backup storage (`ADR-011`, `ADR-012`, `QUI-S-015`)
 
-OpenTofu for the OCI side of the encrypted off-host backup: a `raw` and a `records`
-bucket, a create-only identity for the Mac and a read-only identity for CI.
+OpenTofu for the OCI side of the encrypted off-host backup, in two stacks:
 
-**The owner applies this by hand.** CI only formats and validates it, so merging a
-change applies nothing.
+| Stack | Holds | Applied by |
+| --- | --- | --- |
+| `infra/oci` | the `raw` and `records` buckets | the owner first, then CI on merge to `main` |
+| `infra/oci/access` | users, groups, policies and the GitHub trust | the owner, by hand |
+
+IAM stays with the owner because whoever writes OCI policies can grant themselves
+anything in their scope. The flow is the one of `infra/gcp` (`reusable-tofu.yml`):
+plan on pull requests, apply on merge, deletions refused. Nothing runs until the
+variable `TOFU_OCI_ENABLED` is `true`.
 
 ## Access
 
-| Identity | Raw bucket | Records bucket |
+| Identity | Obtained by | Can do, on the two backup buckets only |
 | --- | --- | --- |
-| Mac (`boiuna-backup-mac`) | create | create |
-| CI (`boiuna-backup-ci`) | none | list and read |
+| `boiuna-backup-mac` | API key on the Mac | create objects |
+| `boiuna-backup-plan` | job on a pull request | read bucket settings |
+| `boiuna-backup-apply` | job in environment `oci` (`main`) | update buckets |
+| `boiuna-backup-records` | job in environment `agent-backup` (`main`) | list and read the records bucket only |
+
+**What `apply` could do if a bad change were merged:** make a bucket public, move it to
+another compartment it has rights on, or change its settings. It has no permission to
+create or delete a bucket, or to read, write or delete objects.
+
+**What `plan` exposes:** a pull request from a branch of this repository can edit the
+workflow and use the plan identity, the OAuth client secret and the state credentials.
+Forks get none of them. The state key pair covers all of `boiuna-tfstate`, which is
+already true of the other stacks.
 
 - `PutObject` on a new name needs only `OBJECT_CREATE`; replacing an object needs
   `OBJECT_OVERWRITE`, which is not granted. Uploads should still send
-  `if-none-match: *`.
-- Multipart upload needs `OBJECT_OVERWRITE`, so the Mac sends one `PutObject` per
-  object. The limit of a single `PutObject` is 50 GiB.
-- Policies only add up: the grants above hold only while no other policy or group
-  gives these users more. Review the tenancy policies before the first apply.
-- The buckets use Oracle-managed encryption; confidentiality comes from `age`.
+  `if-none-match: *`. Multipart needs `OBJECT_OVERWRITE`, so the Mac sends one
+  `PutObject` per object (limit 50 GiB).
+- Policies only add up: these limits hold only while no other policy or group gives
+  these users more.
+- Apply refuses a retention rule (no `RETENTION_RULE_MANAGE`): grant it first if one
+  is ever wanted.
 
-## Storage tier and room
+## Storage tier
 
-The tenancy is Always Free only (owner, 2026-12-29): 20 GB are shared by Standard,
-Infrequent Access and Archive, the OpenTofu state included. `raw_storage_tier` is
-therefore `Standard`: Archive would add no room, and would bring a restore of up to
-one hour before any download and a 90-day minimum retention. The tier cannot be
-changed later. If the tenancy becomes paid, the free room changes: revisit `ADR-012`.
+The tenancy is Always Free only: 20 GB shared by Standard, Infrequent Access and
+Archive, the OpenTofu state included. `raw` is therefore `Standard`: Archive would add
+no room, and would bring a restore of up to one hour and a 90-day minimum retention.
+The tier cannot be changed later. Nothing is deleted by age.
 
-## Before the first apply (owner)
+## One-time setup (owner)
+
+State credentials are the ones in `../github/README.md`. Keep every value out of chat
+and Git.
 
 1. In the Default identity domain, create a confidential application with only the
    client credentials grant and no app roles. Keep its client ID and secret. A Free
    domain allows two such custom applications.
-2. Get the `sub` claim of the future job. Repositories created after 2026-07-15 use
-   `repo:<owner>@<id>/<repo>@<id>:...`; confirm the exact value from a real token,
-   since GitHub documents the immutable form with a branch example only.
+2. In `access/`, copy `terraform.tfvars.example`, fill it in (the repository IDs come
+   from `gh api repos/<owner>/<repo>`), then `tofu init`, `tofu plan -out=tfplan`,
+   review and `tofu apply tfplan`, with an administrator profile in `~/.oci/config`.
+3. Create the buckets by hand, once: in `infra/oci`, copy `terraform.tfvars.example`,
+   fill it in, then `tofu init`, `tofu plan -out=tfplan` and `tofu apply tfplan`.
+4. Lock the providers and commit both lock files:
+   `tofu providers lock -platform=linux_amd64 -platform=darwin_arm64` in `infra/oci`
+   and in `access/`. CI fails without it.
+5. Create the environments `oci` and `agent-backup`, each limited to the branch `main`.
+   Do this **before** step 7: an environment GitHub creates on first use has no limit.
+6. Add the repository secrets `OCI_TENANCY_OCID`, `OCI_COMPARTMENT_OCID`,
+   `OCI_NAMESPACE`, `OCI_IDENTITY_DOMAIN_URL` and `OCI_CI_CLIENT`
+   (`<client-id>:<client-secret>`). They are repository secrets because the pull
+   request plan needs them; the `apply` identity is protected by its environment.
+7. Set the repository variable `TOFU_OCI_ENABLED` to `true`.
 
-## Apply (owner)
+## What differs from `infra/gcp`, and why
 
-The state credentials are the ones described in `../github/README.md`. The OCI
-provider uses your own profile in `~/.oci/config` (an API key of an administrator).
+Only authentication. Google Cloud accepts the GitHub token with no stored secret; the
+OCI token exchange also requires an OAuth client secret (`OCI_CI_CLIENT`), and
+`ci_login.sh` does the exchange because no pinned action is used for it.
 
-```bash
-cd infra/oci
-cp terraform.tfvars.example terraform.tfvars   # then fill it in
-tofu init
-tofu plan -out=tfplan
-tofu apply tfplan
-```
+The GitHub `sub` format for these jobs was not exercised. Repositories created after
+2026-07-15 use `repo:<owner>@<id>/<repo>@<id>:...`; if the first login is refused,
+compare with the claim of a real token.
 
-Commit the `.terraform.lock.hcl` that `tofu init` writes.
+## Later
 
-## After the apply
-
-- Mac (phase 3): create an API key pair on the Mac, add the public key to
-  `boiuna-backup-mac`, and keep the private key in the Keychain.
-- CI (phase 4): create the GitHub environment `agent-backup`, limited to `main`, and
-  store in it the OAuth client ID and secret, the identity domain URL, the tenancy
-  OCID, the namespace and the records bucket name. No OCI API key is stored.
-
-## Retention
-
-Nothing is deleted by age. `raw_retention_days` and `records_retention_days` default
-to `0` (no rule), because a rule also blocks the owner from removing junk uploaded
-with a stolen credential. A rule left unlocked can be removed by an administrator.
-This stack never locks one.
-
-## What this trusts
-
-- The state shares `boiuna-tfstate`, whose key pair is also used by pull request jobs
-  of this repository. It holds OCIDs and the namespace, no secret or private key.
-- The client secret alone does not give access to data: the exchange also needs a
-  GitHub token whose `sub` and `aud` match the trust.
+- Mac (phase 3): create an API key pair, add the public key to `boiuna-backup-mac`,
+  keep the private key in the Keychain.
+- CI (phase 4): the medallion job runs in `agent-backup` and reuses `ci_login.sh`.

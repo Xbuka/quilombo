@@ -3,7 +3,7 @@ id: QUI-S-015
 repo: quilombo
 app: gitops
 milestone: QUI-M-V1.0
-title: Declare the OCI storage and identities for the agent data backup
+title: Declare the OCI storage and identities for the agent data backup and apply buckets on merge
 why: Phase 1 of ADR-011 needs two private buckets, a create-only identity for the Mac and a CI identity that reads run records only, reviewable before anything is created.
 delivery: implemented-unverified
 risk_class: high
@@ -12,16 +12,18 @@ depends_on: []
 in_scope:
   - Declare the raw and records buckets with explicit tier, access, versioning and retention settings
   - Declare a create-only identity for the Mac and a records read-only identity for CI through GitHub OIDC
-  - Format and validate the stack in CI without cloud credentials
+  - Declare in an owner-applied access stack the plan and apply identities of CI
+  - Move the GCP plan and apply jobs to one reusable OpenTofu workflow without changing what they do
+  - Plan on pull requests and apply the bucket stack on merge through that workflow, off until the owner enables it
 out_of_scope:
-  - Applying the stack, from an agent or from CI
+  - Applying anything from an agent, or the access stack from CI
   - Creating the OAuth application, API keys, GitHub environment or any secret
   - The Mac upload job and the hosted medallion workflow
 anchors:
-  - path: infra/oci/mac.tf
+  - path: infra/oci/access/mac.tf
     symbol: oci_identity_policy
     kind: file_new
-  - path: infra/oci/ci.tf
+  - path: infra/oci/access/ci.tf
     symbol: oci_identity_domains_identity_propagation_trust
     kind: file_new
 verify_layers:
@@ -37,7 +39,7 @@ acs:
     threshold: "0 errors"
   - id: AC-2
     layer: security
-    statement: The Mac identity is granted object creation only and CI is granted reads on the records bucket only
+    statement: The Mac identity is granted object creation only and the records job is granted reads on the records bucket only, and the apply job no object or delete permission
     oracle: Review of the two policies, then denial probes after the apply
     recipe: owner runs read, list, overwrite and delete with the Mac credential
     threshold: "0 denied operations succeed"
@@ -49,4 +51,5 @@ acs:
     threshold: "0 leaks"
 tasks:
   - QUI-T-015-01
+  - QUI-T-015-02
 updated: "2026-12-30"

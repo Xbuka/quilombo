@@ -18,16 +18,19 @@ touch:
   - infra/oci/versions.tf
   - infra/oci/variables.tf
   - infra/oci/buckets.tf
-  - infra/oci/mac.tf
-  - infra/oci/ci.tf
+  - infra/oci/access/mac.tf
+  - infra/oci/access/ci.tf
+  - infra/oci/access/variables.tf
+  - infra/oci/access/versions.tf
+  - infra/oci/access/terraform.tfvars.example
+  - infra/oci/ci_login.sh
   - infra/oci/terraform.tfvars.example
   - infra/oci/README.md
-  - .github/workflows/tofu-oci.yml
 tests_frozen: []
 verify_commands:
   - mise run test
   - mise run validate-adlc
   - mise run lint-workflows
 done_when: The draft pull request passes validation and nothing has been applied.
-max_diff_lines: 600
+max_diff_lines: 750
 updated: "2026-12-30"
