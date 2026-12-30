@@ -3,7 +3,7 @@ name: Reusable Verify
 # Validates the Plane 1 contracts of the caller with the released pixies binary, pinned by
 # version and SHA-256 in scripts/install_pixies.sh (LAG-ADR-016). It is a check run, so the
 # Proof artifact records it with the other checks. Pin `quilombo_ref` to the same commit as
-# the `uses:` line.
+# the one that calls this workflow.
 
 on:
   workflow_call:
