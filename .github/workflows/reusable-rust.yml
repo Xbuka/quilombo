@@ -130,6 +130,9 @@ jobs:
           fetch-depth: 0
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          install_args: gitleaks@8.28.0
+          install_args: gitleaks@8.28.0 lefthook@2.3.3
       - name: Run gitleaks CLI (no org license required)
         run: mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+      - name: Run the shared secret check (same command as the Git hook)
+        if: hashFiles('lefthook.yml') != ''
+        run: mise x gitleaks@8.28.0 lefthook@2.3.3 -- lefthook run secret-scan

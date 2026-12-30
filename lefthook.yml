@@ -1,0 +1,13 @@
+# quilombo owns the shared secret check, so it runs its own working copy.
+# Other repos pin a tag of it: see docs/secrets.md.
+assert_lefthook_installed: true
+
+pre-commit:
+  scripts:
+    "secret-scan.sh":
+      runner: sh
+
+secret-scan:
+  scripts:
+    "secret-scan.sh":
+      runner: sh

@@ -1,0 +1,23 @@
+schema_version: task/1
+id: QUI-T-018-02
+spec: QUI-S-018
+milestone: QUI-M-V1.0
+repo: quilombo
+title: Roll the shared secret check out to the other repositories
+objective: Open one pull request per repository that pins secrets-v1, installs the hook through mise and runs the script in CI.
+executor_hint: claude
+acs:
+  - AC-2
+  - AC-3
+anchors:
+  - path: docs/secrets.md
+    symbol: Setup
+    kind: file_new
+touch:
+  - docs/secrets.md
+tests_frozen: []
+verify_commands:
+  - mise run validate-adlc
+done_when: Each repository has the check merged and a fresh clone of it rejects a commit with a fake secret.
+max_diff_lines: 100
+updated: "2026-12-30"
