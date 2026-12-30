@@ -56,8 +56,13 @@ describe("question block", () => {
   });
 
   test.each([
-    ["sixth question", `## Questions\n${[1, 2, 3, 4, 5, 6].map((n) => `### Q${n}. x\nStatus: answered\n`).join("")}`],
-    ["number used twice", "## Questions\n### Q1. x\nStatus: answered\n## Questions (round 2)\n### Q1. y\nStatus: answered\n"],
+    ["sixth question", `## Questions\n${[1, 2, 3, 4, 5, 6].map((n) => `### Q${n}. x\nStatus: replaced\n`).join("")}`],
+    ["two statuses", "## Questions\n### Q1. x\nStatus: open\nStatus: answered\nRecommendation: yes\n"],
+    ["only a fenced status", "## Questions\n### Q1. x\n```\nStatus: open\n```\nRecommendation: yes\n"],
+    ["no recommendation", "## Questions\n### Q1. x\nStatus: open\n"],
+    ["a missing option", "## Questions\n### Q1. x\nStatus: open\nRecommendation: B\n"],
+    ["answered without answer", "## Questions\n### Q1. x\nStatus: answered\n"],
+    ["number used twice", "## Questions\n### Q1. x\nStatus: replaced\n## Questions (round 2)\n### Q1. y\nStatus: replaced\n"],
     ["no status", "## Questions\n### Q1. x\nRecommendation: yes\n"],
     ["empty section", "## Questions\n1. Where does it run?\n"],
   ])("fails closed on %s", (_name, doc) => {
@@ -75,6 +80,7 @@ describe("answers", () => {
       ],
       unclear: [],
       ignored: [],
+      unparsed: 0,
     });
     expect(read("/answer\n1. sim\n2) Yes.")).toMatchObject({
       accepted: [
@@ -85,14 +91,23 @@ describe("answers", () => {
   });
 
   test("never guesses", () => {
-    expect(read("/answer\n1 C\n2 yes\n2 no\n3 A\n9 yes")).toEqual({
+    expect(read("/answer\n1 C\n2 yes\n2 no\n3 A")).toEqual({
       accepted: [],
       unclear: [
         { n: 1, reason: "no option C" },
         { n: 2, reason: "answered twice" },
       ],
-      ignored: [3, 9],
+      ignored: [3],
+      unparsed: 0,
     });
+  });
+
+  test("markup, a stray number and unreadable lines", () => {
+    expect(read("/answer\n1 - **b**)")).toMatchObject({ accepted: [{ n: 1, kind: "option", value: "B" }] });
+    expect(read("/answer\n2 no, latency under\n10 ms please")).toMatchObject({
+      accepted: [{ n: 2, value: "no, latency under\n10 ms please" }],
+    });
+    expect(read("/answer\n1B\nyes")).toMatchObject({ accepted: [], unparsed: 2 });
   });
 
   test.each([

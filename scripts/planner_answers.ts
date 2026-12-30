@@ -18,6 +18,7 @@ export interface Question {
   n: number;
   round: number;
   open: boolean;
+  status: string;
   options: string[];
   recommendation: string | null;
   text: string;
@@ -34,43 +35,52 @@ export function parseQuestions(markdown: string): Parsed {
   const errors: string[] = [];
   let round = 0;
   let inSection = false;
-  let block: string[] = [];
   let fenced = false;
 
+  // Each block line, with whether it sits inside a code fence.
+  let lines: { line: string; code: boolean }[] = [];
+
   const close = () => {
-    if (block.length === 0) return;
+    if (lines.length === 0) return;
+    const block = lines.map((l) => l.line);
+    const plain = lines.filter((l) => !l.code).map((l) => l.line);
     const n = Number(block[0].match(/^### Q(\d+)\./)![1]);
-    const status = block.find((l) => /^Status:/.test(l))?.match(/^Status:\s*(open|answered)\s*$/)?.[1];
-    const options = block.flatMap((l) => l.match(/^- ([A-Z]):/)?.[1] ?? []);
-    const rec = block.map((l) => l.match(/^Recommendation:\s*\**\s*(yes|no|[A-Z])\b/)?.[1]).find(Boolean) ?? null;
-    if (!status) errors.push(`Q${n}: no Status of open or answered`);
+    const statuses = plain.filter((l) => /^Status:/.test(l));
+    const status = statuses.length === 1 ? statuses[0].match(/^Status:\s*(open|answered|replaced)\s*$/)?.[1] : undefined;
+    const options = plain.flatMap((l) => l.match(/^- ([A-Z]):/)?.[1] ?? []);
+    const rec = plain.map((l) => l.match(/^Recommendation:\s*\**\s*(yes|no|[A-Z])\b/)?.[1]).find(Boolean) ?? null;
+    if (!status) errors.push(`Q${n}: needs one Status of open, answered or replaced`);
+    if (status === "answered" && !plain.some((l) => /^Answer:\s*\S/.test(l))) errors.push(`Q${n}: answered without an Answer`);
     if (status === "open" && !rec) errors.push(`Q${n}: open without a Recommendation`);
     if (status === "open" && rec && rec.length === 1 && !options.includes(rec)) {
       errors.push(`Q${n}: recommends ${rec}, which is not an option`);
     }
     if (questions.some((q) => q.n === n)) errors.push(`Q${n}: number used twice`);
-    questions.push({ n, round, open: status === "open", options, recommendation: rec, text: block.join("\n").trimEnd() });
-    block = [];
+    questions.push({ n, round, open: status === "open", status: status ?? "", options, recommendation: rec, text: block.join("\n").trimEnd() });
+    lines = [];
   };
 
   for (const line of markdown.split(/\r?\n/)) {
-    if (/^\s*```/.test(line)) fenced = !fenced;
-    if (!fenced && /^## /.test(line)) {
+    const fence = /^\s*```/.test(line);
+    const code = fenced || fence;
+    if (fence) fenced = !fenced;
+    if (!code && /^## /.test(line)) {
       close();
       inSection = /^## Questions\b/.test(line);
       if (inSection) round += 1;
       continue;
     }
     if (!inSection) continue;
-    if (!fenced && /^### /.test(line)) {
+    if (!code && /^### /.test(line)) {
       close();
-      if (/^### Q\d+\./.test(line)) block = [line];
+      if (/^### Q\d+\./.test(line)) lines = [{ line, code }];
       else errors.push(`round ${round}: heading that is not a question: ${line.slice(0, 40)}`);
       continue;
     }
-    if (block.length > 0) block.push(line);
+    if (lines.length > 0) lines.push({ line, code });
   }
   close();
+  if (fenced) errors.push("unclosed code fence");
 
   for (let r = 1; r <= round; r++) {
     const inRound = questions.filter((q) => q.round === r).length;
@@ -117,7 +127,7 @@ export type Answer =
 
 export type Result =
   | { rejected: string }
-  | { accepted: Answer[]; unclear: { n: number; reason: string }[]; ignored: number[] };
+  | { accepted: Answer[]; unclear: { n: number; reason: string }[]; ignored: number[]; unparsed: number };
 
 /** Only a new `/answer` comment from the owner, typed outside any app, is read. */
 export function parseAnswers(event: CommentEvent, questions: Question[], ownerId: number): Result {
@@ -136,14 +146,19 @@ export function parseAnswers(event: CommentEvent, questions: Question[], ownerId
   const given = new Map<number, string[]>();
   const twice = new Set<number>();
   let current: number | null = null;
+  let unparsed = 0;
   for (const line of lines.slice(1)) {
     const match = line.match(/^\s*(\d+)(?:[.):]\s*|\s+)(\S.*)$/);
-    if (match) {
-      current = Number(match[1]);
+    const number = match ? Number(match[1]) : null;
+    // A number that is no question, after an answer, continues that answer ("10 ms please").
+    if (match && (current === null || questions.some((q) => q.n === number))) {
+      current = number!;
       if (given.has(current)) twice.add(current);
       given.set(current, [match[2].trim()]);
     } else if (current !== null && line.trim()) {
       given.get(current)!.push(line.trim());
+    } else if (line.trim()) {
+      unparsed += 1;
     }
   }
 
@@ -161,7 +176,7 @@ export function parseAnswers(event: CommentEvent, questions: Question[], ownerId
       continue;
     }
     const value = parts.join("\n");
-    const bare = value.replace(/[.!]+$/, "").trim();
+    const bare = value.replace(/[*_`]/g, "").replace(/^-\s*/, "").replace(/[.!)]+$/, "").trim();
     if (/^(yes|sim)$/i.test(bare)) {
       if (question.recommendation) accepted.push({ n, kind: "recommendation", value: question.recommendation });
       else unclear.push({ n, reason: "no recommendation to accept" });
@@ -173,7 +188,7 @@ export function parseAnswers(event: CommentEvent, questions: Question[], ownerId
       accepted.push({ n, kind: "text", value });
     }
   }
-  return { accepted, unclear, ignored };
+  return { accepted, unclear, ignored, unparsed };
 }
 
 function flag(argv: string[], name: string): string | undefined {

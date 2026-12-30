@@ -11,9 +11,10 @@ const OLD = `---\nstatus: proposed\n---\n# ADR\n\n## Questions (round 1)\n\n${q(
 const context: Context = {
   adr_path: ADR,
   spec_path: SPEC,
-  answers: { accepted: [{ n: 1, kind: "recommendation", value: "yes" }], unclear: [], ignored: [] },
+  answers: { accepted: [{ n: 1, kind: "recommendation", value: "yes" }], unclear: [], ignored: [], unparsed: 0 },
+  comment_url: "https://github.com/o/r/pull/1#issuecomment-1",
 };
-const answered = OLD.replace(q(1, "open"), q(1, "answered", "Answer: yes."));
+const answered = OLD.replace(q(1, "open"), q(1, "answered", "Answer: no, the model says."));
 const dirs: string[] = [];
 
 function checkout(): string {
@@ -22,7 +23,7 @@ function checkout(): string {
   mkdirSync(join(dir, "docs/adr"), { recursive: true });
   mkdirSync(join(dir, "docs/specs"), { recursive: true });
   writeFileSync(join(dir, ADR), OLD);
-  writeFileSync(join(dir, SPEC), "delivery: draft\n");
+  writeFileSync(join(dir, SPEC), "delivery: draft\nrisk_class: high\n");
   return dir;
 }
 
@@ -35,11 +36,13 @@ describe("planner_apply", () => {
     const dir = checkout();
     const files = [
       { path: ADR, content: answered },
-      { path: SPEC, content: "delivery: draft\nnote: x\n" },
+      { path: SPEC, content: "delivery: draft\nrisk_class: high\nnote: x\n" },
       { path: "docs/research/topic.md", content: "note\n" },
     ];
     expect(apply(dir, context, files)).toEqual([]);
-    expect(readFileSync(join(dir, ADR), "utf8")).toBe(answered);
+    const written = readFileSync(join(dir, ADR), "utf8");
+    expect(written).toContain(`Answer: yes (the recommendation). [Comment](${context.comment_url})`);
+    expect(written).not.toContain("the model says");
   });
 
   test.each([
@@ -47,7 +50,11 @@ describe("planner_apply", () => {
     ["the intent", [{ path: "docs/intent.md", content: "" }]],
     ["traversal", [{ path: "docs/research/../../AGENTS.md", content: "" }]],
     ["the research index", [{ path: "docs/research/README.md", content: "" }]],
-    ["an approval", [{ path: SPEC, content: "delivery: approved\n" }]],
+    ["an approval", [{ path: ADR, content: answered }, { path: SPEC, content: "delivery: draft\nrisk_class: high\n\"delivery\": approved\n" }]],
+    ["a lower risk", [{ path: ADR, content: answered }, { path: SPEC, content: "delivery: draft\nrisk_class: low\n" }]],
+    ["a lost answer", [{ path: "docs/research/topic.md", content: "n" }]],
+    ["an unrecorded answer", [{ path: ADR, content: OLD }]],
+    ["a rewritten title", [{ path: ADR, content: answered.replace("### Q1. T", "### Q1. Other") }]],
     ["an accepted ADR", [{ path: ADR, content: OLD.replace("proposed", "accepted") }]],
     ["an unanswered question closed", [{ path: ADR, content: OLD.replace(q(2, "open"), q(2, "answered")) }]],
     ["a removed question", [{ path: ADR, content: OLD.replace(q(2, "open"), "") }]],
@@ -65,13 +72,16 @@ describe("planner_apply", () => {
     const dir = checkout();
     mkdirSync(join(dir, ".github"));
     symlinkSync("../.github", join(dir, "docs/research"));
-    expect(check(dir, context, [{ path: "docs/research/x.md", content: "y" }])).toEqual(["symbolic link: docs/research/x.md"]);
+    expect(check(dir, context, [{ path: "docs/research/x.md", content: "y" }])).toContain("symbolic link: docs/research/x.md");
   });
 
-  test("an unclear question may be replaced by a new one", () => {
+  test("an unclear question is kept as replaced and asked again", () => {
     const dir = checkout();
-    const unclear: Context = { ...context, answers: { accepted: [], unclear: [{ n: 2, reason: "x" }], ignored: [] } };
-    const next = `${OLD.replace(q(2, "open"), "")}\n## Questions (round 2)\n\n${q(3, "open")}`;
+    const unclear: Context = { ...context, answers: { accepted: [], unclear: [{ n: 2, reason: "x" }], ignored: [], unparsed: 0 } };
+    const replaced = OLD.replace(q(2, "open"), q(2, "replaced"));
+    const next = `${replaced}\n## Questions (round 2)\n\n${q(3, "open")}`;
     expect(check(dir, unclear, [{ path: ADR, content: next }])).toEqual([]);
+    expect(check(dir, unclear, [{ path: ADR, content: replaced }])).toEqual(["each unclear answer needs a new question"]);
+    expect(check(dir, unclear, [{ path: ADR, content: OLD.replace(q(2, "open"), "") }])).toContain("Q2: removed");
   });
 });

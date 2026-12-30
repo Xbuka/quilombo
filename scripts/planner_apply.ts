@@ -9,13 +9,16 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { dirname, join } from "node:path";
 import { parseQuestions, type Result } from "./planner_answers";
 
-export const MAX_BYTES = 150_000;
+// Small enough to travel between jobs in an environment variable.
+export const MAX_BYTES = 85_000;
+const SPEC_FIXED = ["id", "repo", "milestone", "delivery", "risk_class", "owner_only"];
 const RESEARCH = /^docs\/research\/(?!README\.md$)[a-z0-9][a-z0-9-]*\.md$/;
 
 export interface Context {
   adr_path: string;
   spec_path: string | null;
   answers: Extract<Result, { accepted: unknown }>;
+  comment_url: string;
 }
 
 export interface File {
@@ -24,7 +27,20 @@ export interface File {
 }
 
 const frontmatter = (text: string) => text.match(/^---\n[\s\S]*?\n---/)?.[0] ?? "";
-const delivery = (text: string) => text.match(/^delivery:.*$/m)?.[0] ?? "";
+
+function specErrors(old: string, next: string): string[] {
+  try {
+    const was = (Bun.YAML.parse(old) ?? {}) as Record<string, unknown>;
+    const now = (Bun.YAML.parse(next) ?? {}) as Record<string, unknown>;
+    const errors = SPEC_FIXED.filter((k) => JSON.stringify(was[k]) !== JSON.stringify(now[k])).map((k) => `spec ${k} changed`);
+    for (const k of SPEC_FIXED) {
+      if ((next.match(new RegExp(`^\\s*["']?${k}["']?\\s*:`, "gm")) ?? []).length > 1) errors.push(`spec ${k} appears twice`);
+    }
+    return errors;
+  } catch {
+    return ["spec is not valid YAML"];
+  }
+}
 
 /** True when the path or any parent inside the checkout is a symbolic link. */
 function linked(dir: string, path: string): boolean {
@@ -45,6 +61,9 @@ export function check(dir: string, context: Context, files: File[]): string[] {
   if (!Array.isArray(files) || files.length === 0) return ["no file proposed"];
   if (files.some((f) => typeof f?.path !== "string" || typeof f?.content !== "string")) return ["malformed file"];
   if (new Set(files.map((f) => f.path)).size !== files.length) errors.push("a path appears twice");
+  if ((context.answers.accepted.length > 0 || context.answers.unclear.length > 0) && !files.some((f) => f.path === context.adr_path)) {
+    errors.push("the ADR is missing, so the answers would be lost");
+  }
   if (files.reduce((n, f) => n + Buffer.byteLength(f.content), 0) > MAX_BYTES) errors.push("proposal too large");
 
   for (const { path, content } of files) {
@@ -61,7 +80,7 @@ export function check(dir: string, context: Context, files: File[]): string[] {
     const full = join(dir, path);
     const old = existsSync(full) ? readFileSync(full, "utf8") : "";
     if (path === context.adr_path) errors.push(...checkAdr(old, content, context.answers));
-    if (path === context.spec_path && delivery(old) !== delivery(content)) errors.push("spec delivery changed");
+    if (path === context.spec_path) errors.push(...specErrors(old, content));
   }
   return errors;
 }
@@ -79,10 +98,19 @@ function checkAdr(old: string, next: string, answers: Context["answers"]): strin
   for (const was of before.questions) {
     const now = after.questions.find((q) => q.n === was.n);
     if (!now) {
-      if (!unclear.has(was.n)) errors.push(`Q${was.n}: removed`);
-    } else if (now.text !== was.text && !(was.open && !now.open && accepted.has(was.n))) {
-      errors.push(`Q${was.n}: changed without an accepted answer`);
+      errors.push(`Q${was.n}: removed`);
+      continue;
     }
+    const answered = was.open && accepted.has(was.n);
+    const replaced = was.open && unclear.has(was.n);
+    if (answered && now.status !== "answered") errors.push(`Q${was.n}: its answer was not recorded`);
+    if (replaced && now.status !== "replaced") errors.push(`Q${was.n}: unclear, so it must be replaced`);
+    if (!answered && !replaced && now.text !== was.text) errors.push(`Q${was.n}: changed without an answer`);
+    if ((answered || replaced) && !kept(was.text, now.text)) errors.push(`Q${was.n}: its title or options were rewritten`);
+  }
+  const fresh = after.questions.filter((q) => q.n > highest && q.open).length;
+  if (fresh < before.questions.filter((q) => q.open && unclear.has(q.n)).length) {
+    errors.push("each unclear answer needs a new question");
   }
   for (const now of after.questions) {
     if (!before.questions.some((q) => q.n === now.n) && (now.n <= highest || !now.open)) {
@@ -92,12 +120,46 @@ function checkAdr(old: string, next: string, answers: Context["answers"]): strin
   return errors;
 }
 
+/** Every original line survives, in order, except the status and the recommendation. */
+function kept(was: string, now: string): boolean {
+  const next = now.split("\n");
+  let i = 0;
+  return was
+    .split("\n")
+    .filter((l) => l.trim() && !/^(Status|Recommendation):/.test(l))
+    .every((line) => {
+      const at = next.indexOf(line, i);
+      i = at + 1;
+      return at >= 0;
+    });
+}
+
+/** The `Answer:` line comes from the owner's comment, never from the model. */
+export function recordAnswers(adr: string, context: Context): string {
+  let current: number | null = null;
+  return adr
+    .split("\n")
+    .flatMap((line) => {
+      const heading = line.match(/^### Q(\d+)\./);
+      if (heading) current = Number(heading[1]);
+      else if (/^## /.test(line)) current = null;
+      const answer = context.answers.accepted.find((a) => a.n === current);
+      if (!answer) return [line];
+      if (/^Answer:/.test(line)) return [];
+      if (!/^Status:\s*answered\s*$/.test(line)) return [line];
+      const value = answer.value.replace(/\s+/g, " ").replace(/[`<>\[\]]/g, "");
+      const how = answer.kind === "recommendation" ? " (the recommendation)" : "";
+      return [line, `Answer: ${value}${how}. [Comment](${context.comment_url})`];
+    })
+    .join("\n");
+}
+
 export function apply(dir: string, context: Context, files: File[]): string[] {
   const errors = check(dir, context, files);
   if (errors.length > 0) return errors;
   for (const { path, content } of files) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), content, "utf8");
+    writeFileSync(join(dir, path), path === context.adr_path ? recordAnswers(content, context) : content, "utf8");
   }
   return [];
 }
