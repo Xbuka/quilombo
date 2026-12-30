@@ -1,0 +1,33 @@
+schema_version: task/1
+id: QUI-T-015-01
+spec: QUI-S-015
+milestone: QUI-M-V1.0
+repo: quilombo
+title: Add the infra/oci stack for the agent data backup
+objective: Declare the buckets, identities and policies of ADR-011 phase 1 and validate them in CI, without applying.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+  - AC-3
+anchors:
+  - path: infra/oci/buckets.tf
+    symbol: oci_objectstorage_bucket
+    kind: file_new
+touch:
+  - infra/oci/versions.tf
+  - infra/oci/variables.tf
+  - infra/oci/buckets.tf
+  - infra/oci/mac.tf
+  - infra/oci/ci.tf
+  - infra/oci/terraform.tfvars.example
+  - infra/oci/README.md
+  - .github/workflows/tofu-oci.yml
+tests_frozen: []
+verify_commands:
+  - mise run test
+  - mise run validate-adlc
+  - mise run lint-workflows
+done_when: The draft pull request passes validation and nothing has been applied.
+max_diff_lines: 600
+updated: "2026-12-30"

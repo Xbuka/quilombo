@@ -1,0 +1,52 @@
+schema_version: spec/1
+id: QUI-S-015
+repo: quilombo
+app: gitops
+milestone: QUI-M-V1.0
+title: Declare the OCI storage and identities for the agent data backup
+why: Phase 1 of ADR-011 needs two private buckets, a create-only identity for the Mac and a CI identity that reads run records only, reviewable before anything is created.
+delivery: implemented-unverified
+risk_class: high
+owner_only: true
+depends_on: []
+in_scope:
+  - Declare the raw and records buckets with explicit tier, access, versioning and retention settings
+  - Declare a create-only identity for the Mac and a records read-only identity for CI through GitHub OIDC
+  - Format and validate the stack in CI without cloud credentials
+out_of_scope:
+  - Applying the stack, from an agent or from CI
+  - Creating the OAuth application, API keys, GitHub environment or any secret
+  - The Mac upload job and the hosted medallion workflow
+anchors:
+  - path: infra/oci/mac.tf
+    symbol: oci_identity_policy
+    kind: file_new
+  - path: infra/oci/ci.tf
+    symbol: oci_identity_domains_identity_propagation_trust
+    kind: file_new
+verify_layers:
+  - contract
+  - security
+  - ci
+acs:
+  - id: AC-1
+    layer: ci
+    statement: The stack is formatted and valid and the workflow lints
+    oracle: tofu fmt, tofu validate and actionlint exit 0
+    recipe: tofu -chdir=infra/oci init -backend=false, then tofu -chdir=infra/oci validate
+    threshold: "0 errors"
+  - id: AC-2
+    layer: security
+    statement: The Mac identity is granted object creation only and CI is granted reads on the records bucket only
+    oracle: Review of the two policies, then denial probes after the apply
+    recipe: owner runs read, list, overwrite and delete with the Mac credential
+    threshold: "0 denied operations succeed"
+  - id: AC-3
+    layer: contract
+    statement: No OCID, namespace, account identifier or secret is in Git
+    oracle: gitleaks returns zero findings and tfvars stay ignored
+    recipe: gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+    threshold: "0 leaks"
+tasks:
+  - QUI-T-015-01
+updated: "2026-12-30"
