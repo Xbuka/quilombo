@@ -31,11 +31,16 @@ on:
         type: string
         required: false
         default: "default"
+      fallback:
+        description: Reserve engine when agy gives no answer (`codex`, signed in on the runner). Empty means none. Needs a tempo_ref that knows `--fallback`
+        type: string
+        required: false
+        default: ""
       tempo_ref:
         description: Pinned Xbuka/tempo SHA or tag
         type: string
         required: false
-        default: "f3b363f87159d05d23e3ccf01ea580e960b09893"
+        default: "492b4b457e25d8ada9a72d6bcd0140163d2f1da5"
       quilombo_ref:
         description: Pinned Xbuka/quilombo SHA of the artifact publisher
         type: string
@@ -177,6 +182,7 @@ jobs:
         env:
           BUNDLE: ${{ needs.collect.outputs.bundle }}
           MODEL: ${{ inputs.model }}
+          FALLBACK: ${{ inputs.fallback }}
           RUBRIC: ${{ inputs.rubric }}
         run: |
           set -euo pipefail
@@ -190,7 +196,10 @@ jobs:
           mkdir "$WORK/proposals"
           printf '%s' "$BUNDLE" | base64 --decode | tar -xzf - -C "$WORK/proposals"
           cd tempo
-          uv run --frozen tempo-judge-proposal \
+          RESERVE=()
+          if [ -n "$FALLBACK" ]; then RESERVE=(--fallback "$FALLBACK"); fi
+          # The guarded expansion: the macOS bash fails on an empty array under `set -u`.
+          uv run --frozen tempo-judge-proposal ${RESERVE[@]+"${RESERVE[@]}"} \
             --rubric "$RUBRIC" \
             --proposals "$WORK/proposals" \
             --model "$MODEL" \
