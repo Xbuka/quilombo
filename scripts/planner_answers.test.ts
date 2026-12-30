@@ -60,6 +60,10 @@ describe("question block", () => {
     ["two statuses", "## Questions\n### Q1. x\nStatus: open\nStatus: answered\nRecommendation: yes\n"],
     ["only a fenced status", "## Questions\n### Q1. x\n```\nStatus: open\n```\nRecommendation: yes\n"],
     ["no recommendation", "## Questions\n### Q1. x\nStatus: open\n"],
+    ["a status inside a tilde fence", "## Questions\n### Q1. x\n~~~\nStatus: open\n~~~\nRecommendation: yes\n"],
+    ["a status inside a longer fence", "## Questions\n### Q1. x\n````\n```\nStatus: open\n````\nRecommendation: yes\n"],
+    ["two recommendations", "## Questions\n### Q1. x\nStatus: open\nRecommendation: yes\nRecommendation: no\n"],
+    ["a sentence as recommendation", "## Questions\n### Q1. x\nStatus: open\n- A: y\nRecommendation: A hosted runner\n"],
     ["a missing option", "## Questions\n### Q1. x\nStatus: open\nRecommendation: B\n"],
     ["answered without answer", "## Questions\n### Q1. x\nStatus: answered\n"],
     ["number used twice", "## Questions\n### Q1. x\nStatus: replaced\n## Questions (round 2)\n### Q1. y\nStatus: replaced\n"],
@@ -110,11 +114,32 @@ describe("answers", () => {
     expect(read("/answer\n1B\nyes")).toMatchObject({ accepted: [], unparsed: 2 });
   });
 
+  test("trailing space and a listed unknown number", () => {
+    expect(parseQuestions("## Questions\n### Q1. x\nStatus: open\nRecommendation: yes \n").errors).toEqual([]);
+    expect(read("/answer\n1 B\n4. B")).toMatchObject({ accepted: [{ n: 1, value: "B" }], ignored: [4] });
+  });
+
+  test("decimals continue an answer, punctuation alone is unclear, inline code is no fence", () => {
+    expect(read("/answer\n2 wait\n1.5 seconds\n14:30 UTC")).toMatchObject({
+      accepted: [{ n: 2, value: "wait\n1.5 seconds\n14:30 UTC" }],
+    });
+    expect(read("/answer\n1 **")).toMatchObject({ accepted: [], unclear: [{ n: 1 }] });
+    expect(parseQuestions("## Questions\n### Q1. x\n```code``` text\nStatus: open\nRecommendation: yes\n").errors).toEqual([]);
+  });
+
+  test("yes to a recommendation of no is unclear", () => {
+    const doc = "## Questions\n### Q1. x\nStatus: open\nRecommendation: **no**.\n";
+    const asked = parseQuestions(doc).questions;
+    expect(parseAnswers(event("/answer\n1 yes"), asked, OWNER)).toMatchObject({ accepted: [], unclear: [{ n: 1 }] });
+    expect(renderQuestions(doc)).toContain("/answer\n1 no");
+  });
+
   test.each([
     ["an edit", event("/answer\n1 yes", { action: "edited" })],
     ["a fork", event("/answer\n1 yes", { same_repo: false })],
     ["another user", event("/answer\n1 yes", {}, { user: { id: 7 } })],
     ["an app", event("/answer\n1 yes", {}, { performed_via_github_app: { slug: "claude" } })],
+    ["an unknown app", event("/answer\n1 yes", {}, { performed_via_github_app: undefined })],
     ["a numbered review", event("### Review\n1 finding")],
     ["a late answer line", event("note\n/answer\n1 yes")],
   ])("rejects %s", (_name, ev) => {

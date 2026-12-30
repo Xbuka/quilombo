@@ -81,7 +81,7 @@ export function contentRules(
   return errors;
 }
 
-/** Build the PR artifact payload (`type` always set; `commit_oid` omitted for `Contract` only). */
+/** Build the PR artifact payload (`type` always set; `commit_oid` omitted for pull request level artifacts). */
 export function request(name: string, file: string, body: string, sha: string | null): Record<string, unknown> {
   const type = name === "Bench A-B" || /\.html?$/i.test(extname(file)) ? "embedded_html" : "generic";
   return PR_LEVEL.includes(name) ? { body, type } : { body, type, commit_oid: sha };
