@@ -251,7 +251,7 @@ export async function run(api: Api, sleep: Sleep, opts: AutoOptions): Promise<Re
           let milestone = milestoneFor(source, files, info.body) ?? activeMilestone(source);
           if (!milestone && opts.brain) {
             source = opts.brain;
-            milestone = activeMilestone(source);
+            milestone = milestoneFor(source, files, info.body) ?? activeMilestone(source);
           }
           if (!milestone) report.Contract = "no milestone found";
           else {

@@ -109,7 +109,7 @@ export function isUpdatePr(pr: Pr): boolean {
 }
 
 export function pauses(intent: string): boolean {
-  const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(intent)?.[1];
+  const front = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(intent)?.[1];
   // No readable frontmatter stops the run rather than lifting the pause.
   if (front === undefined) throw new Error("intent has no frontmatter");
   const pause = (Bun.YAML.parse(front) as { pause?: unknown } | null)?.pause ?? false;
