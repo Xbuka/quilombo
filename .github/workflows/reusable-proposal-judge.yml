@@ -212,7 +212,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read
       pull-requests: write
       statuses: write
     env:
@@ -257,11 +256,23 @@ jobs:
           gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" -f state="$STATE" \
             -f context=proposal-judge -f description="$DESC" -f target_url="$RUN_URL" >/dev/null
 
-      # Comments made with the workflow token start no workflow, so the publisher runs here.
+  # Comments made with the workflow token start no workflow, so the publisher runs here. It is a
+  # job of its own so that its tools never hold the token that writes the `proposal-judge` status.
+  artifact:
+    name: artifact
+    needs: [collect, judge, report]
+    if: ${{ !cancelled() && needs.judge.outputs.verdict != '' }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ needs.collect.outputs.pr }}
+    steps:
       - name: Checkout the artifact publisher
-        id: publisher
-        if: always() && needs.judge.outputs.verdict != ''
-        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Xbuka/quilombo
@@ -272,13 +283,9 @@ jobs:
             schemas
 
       - name: Setup mise (bun + gitleaks)
-        if: always() && steps.publisher.outcome == 'success'
-        continue-on-error: true
         uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           install_args: bun gitleaks@8.28.0
 
       - name: Copy the verdict into the Review artifact
-        if: always() && steps.publisher.outcome == 'success'
-        continue-on-error: true
         run: bun scripts/pr_artifacts_auto.ts --repo "$GITHUB_REPOSITORY" --pr "$PR" --repo-dir . --review-only
