@@ -1,0 +1,31 @@
+schema_version: task/1
+id: QUI-T-022-01
+spec: QUI-S-022
+milestone: QUI-M-V1.0
+repo: quilombo
+title: Gate every OCI change on the owner's approval
+objective: Show the plan of main and wait for the owner before CI changes anything in OCI.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: .github/workflows/reusable-tofu.yml
+    symbol: approve_changes
+    kind: config_key
+touch:
+  - .github/workflows/reusable-tofu.yml
+  - .github/workflows/tofu-oci.yml
+  - scripts/tofu_changes.sh
+  - scripts/tofu_changes.test.ts
+  - scripts/e2e/tofu_destroy.sh
+  - docs/milestones/v1.0.yaml
+  - infra/oci/README.md
+tests_frozen: []
+verify_commands:
+  - mise run test
+  - mise run validate-adlc
+  - mise run lint-workflows
+done_when: A merged OCI change waits for approval and applies after it.
+max_diff_lines: 200
+updated: "2026-12-30"
