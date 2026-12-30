@@ -20,7 +20,7 @@ variable "repos" {
       description     = "Boiuna Platform Brain (Lago das Verdades): canonical Intent, Vision, Lore, BDD glossary, ADRs, schemas, and cross-repo ADLC contracts."
       topics          = ["boiuna", "platform-brain", "adlc", "specs", "glossary"]
       visibility      = "public"
-      required_checks = ["adlc-check", "secret-scan"]
+      required_checks = ["adlc-check", "schema-check", "secret-scan"]
       seed_license    = false
     }
     quilombo = {
@@ -55,14 +55,14 @@ variable "repos" {
       description     = "Boiuna local inference engine in Rust + Metal/CUDA (OpenAI-compatible HTTP/SSE)."
       topics          = ["boiuna", "rust", "metal", "cuda", "inference"]
       visibility      = "public"
-      required_checks = ["secret-scan"]
+      required_checks = ["rust-linux", "adlc-check", "secret-scan"]
       seed_license    = false
     }
     paje = {
       description     = "Boiuna neutral benchmark arena and paired autoresearch runner (Bun/TS + mise, zero Python)."
       topics          = ["boiuna", "benchmark", "autoresearch", "bun", "typescript"]
       visibility      = "public"
-      required_checks = ["secret-scan"]
+      required_checks = ["adlc-and-test", "secret-scan"]
       seed_license    = false
     }
     ".github" = {
