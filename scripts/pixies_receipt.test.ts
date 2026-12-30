@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { loadSchemaRegistry, validateDocument } from "./validate_adlc";
 
 // Runs the pinned release itself: these are the receipt guarantees this repo depends on.
-const SUPPORTED = (process.platform === "linux" && process.arch === "x64") || (process.platform === "darwin" && process.arch === "arm64");
+// On a platform with no released binary the suite fails, so it never passes without asserting.
 const SCHEMA_DIR = join(import.meta.dir, "../schemas");
 
 /** Full schema validation of a receipt, nested objects included. */
@@ -17,16 +17,19 @@ function schemaIssues(receipt: unknown): string[] {
 }
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 
-describe.skipIf(!SUPPORTED)("run_record/1 from the released pixies", () => {
+describe("run_record/1 from the released pixies", () => {
   let dir = "";
   let pixies = "";
 
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), "pixies-receipt-"));
     const install = Bun.spawnSync(["bash", join(import.meta.dir, "install_pixies.sh"), dir]);
-    if (install.exitCode !== 0) throw new Error(install.stderr.toString());
+    if (install.exitCode !== 0) {
+      rmSync(dir, { recursive: true, force: true });
+      throw new Error(install.stderr.toString());
+    }
     pixies = install.stdout.toString().trim();
-  }, 180_000);
+  }, 600_000);
 
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -52,6 +55,8 @@ describe.skipIf(!SUPPORTED)("run_record/1 from the released pixies", () => {
     // Built from pieces so the secret scan does not flag this file.
     const cases: Array<[string, string?]> = [
       [["ls ", "/home", "/someone/x"].join("")],
+      [["ls ", "/Users", "/someone/x"].join("")],
+      [["echo ", "-----BEGIN ", "PRIVATE KEY", "-----"].join("")],
       [["echo ", "ghp", "_", "a".repeat(30)].join("")],
       // Bronze markers alone, so a home-path refusal cannot stand in for them.
       [["cat ", ".claude", "/x"].join("")],
