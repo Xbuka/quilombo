@@ -12,7 +12,7 @@ approval, who may open pull requests, and secret scanning with push protection.
 1. Install OpenTofu (`mise install opentofu@1.10.10`).
 2. Authenticate via the org-installed **`boiuna-tofu` GitHub App** (preferred over PATs):
    - Repository variable `TOFU_APP_CLIENT_ID` (`Iv23liARARYidX9Suv1a`) — preferred over deprecated `app-id` input (`TOFU_APP_ID` kept as fallback)
-   - Repository secret `TOFU_APP_PRIVATE_KEY` (PEM private key; keep local backup in macOS Keychain / Vault, never on disk or in git)
+   - Secret `TOFU_APP_PRIVATE_KEY` of the environment `github-org` (`main` only) (PEM private key; keep local backup in macOS Keychain / Vault, never on disk or in git)
    - App permissions (installed on `Xbuka`, All repositories):
      - **Administration:** Read and write
      - **Issues:** Read and write
@@ -38,7 +38,7 @@ in `sa-saopaulo-1`:
 - **Least-privilege IAM:** dedicated OCI service user `boiuna-tofu` in group
   `boiuna-tfstate-rw`, scoped via policy to `read buckets` and `manage objects` **only** on
   `boiuna-tfstate` inside compartment `boiuna`.
-- **No secrets or namespace in git:** GitHub Actions reads these repository secrets:
+- **No secrets or namespace in git:** GitHub Actions reads these secrets of the stack environments (`main` only):
   - `TOFU_STATE_ACCESS_KEY_ID` (OCI Customer Secret Key access key)
   - `TOFU_STATE_SECRET_ACCESS_KEY` (OCI Customer Secret Key secret key)
   - `TOFU_STATE_S3_ENDPOINT` (`https://<namespace>.compat.objectstorage.sa-saopaulo-1.oraclecloud.com`)
@@ -96,7 +96,8 @@ tofu apply
 
 ## Notes
 
-- **CI flow:** `tofu.yml` calls `reusable-tofu.yml`: plan on pull requests, and apply on
+- **CI flow:** `tofu.yml` calls `reusable-tofu.yml`: validate on pull requests, a plan on a
+  manual run from `main`, and apply on
   merge to `main` only while the repository variable `TOFU_APPLY_ENABLED` is `true`. A plan
   that deletes or replaces anything waits for the owner's approval in the `destroy-approval`
   environment (Actions run, "Review deployments").

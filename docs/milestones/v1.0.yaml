@@ -39,6 +39,7 @@ specs:
   - QUI-S-017
   - QUI-S-018
   - QUI-S-019
+  - QUI-S-020
 status: planned
 related:
   - docs/intent.md
