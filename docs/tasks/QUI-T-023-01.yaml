@@ -1,6 +1,6 @@
 schema_version: task/1
-id: QUI-T-020-01
-spec: QUI-S-020
+id: QUI-T-023-01
+spec: QUI-S-023
 milestone: QUI-M-V1.0
 repo: quilombo
 title: Add the backup-medallion workflow, off by default
@@ -16,8 +16,8 @@ anchors:
 touch:
   - .github/workflows/backup-medallion.yml
   - ops/backup
-  - docs/specs/QUI-S-020-backup-medallion-workflow.yaml
-  - docs/tasks/QUI-T-020-01.yaml
+  - docs/specs/QUI-S-023-backup-medallion-workflow.yaml
+  - docs/tasks/QUI-T-023-01.yaml
   - docs/milestones/v1.0.yaml
 tests_frozen: []
 verify_commands:

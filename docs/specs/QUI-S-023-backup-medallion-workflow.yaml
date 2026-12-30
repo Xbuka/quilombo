@@ -1,5 +1,5 @@
 schema_version: spec/1
-id: QUI-S-020
+id: QUI-S-023
 repo: quilombo
 app: ci
 milestone: QUI-M-V1.0
@@ -37,5 +37,5 @@ acs:
     recipe: read the workflow
     threshold: "review approves"
 tasks:
-  - QUI-T-020-01
+  - QUI-T-023-01
 updated: "2026-12-30"

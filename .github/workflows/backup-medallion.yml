@@ -1,4 +1,4 @@
-# Medallion over the encrypted run records of the backup (LAG-ADR-011 phase 4, QUI-S-020).
+# Medallion over the encrypted run records of the backup (LAG-ADR-011 phase 4, QUI-S-023).
 # This repository is public: never add a pull_request or push trigger here, and print
 # only counts. Records, keys and the Medallion layers live in /dev/shm and are removed.
 #
