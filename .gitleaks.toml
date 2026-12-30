@@ -70,6 +70,14 @@ paths = [
 ]
 
 [[allowlists]]
+description = "SHA-256 digests alone on a line, under a key that says so (model and tokenizer manifests)"
+regexTarget = "line"
+regexes = [
+  # The whole line, so nothing else on it is exempted.
+  '''^\n?\s*"[a-z0-9_]*_sha256"\s*:\s*"[0-9a-f]{64}",?\r?\n?$''',
+]
+
+[[allowlists]]
 description = "Two synthetic tokens in chapeleira's secret-blocking unit test"
 regexTarget = "secret"
 regexes = [
