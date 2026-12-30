@@ -60,6 +60,8 @@ describe("question block", () => {
     ["two statuses", "## Questions\n### Q1. x\nStatus: open\nStatus: answered\nRecommendation: yes\n"],
     ["only a fenced status", "## Questions\n### Q1. x\n```\nStatus: open\n```\nRecommendation: yes\n"],
     ["no recommendation", "## Questions\n### Q1. x\nStatus: open\n"],
+    ["a status inside a tilde fence", "## Questions\n### Q1. x\n~~~\nStatus: open\n~~~\nRecommendation: yes\n"],
+    ["a status inside a longer fence", "## Questions\n### Q1. x\n````\n```\nStatus: open\n````\nRecommendation: yes\n"],
     ["two recommendations", "## Questions\n### Q1. x\nStatus: open\nRecommendation: yes\nRecommendation: no\n"],
     ["a sentence as recommendation", "## Questions\n### Q1. x\nStatus: open\n- A: y\nRecommendation: A hosted runner\n"],
     ["a missing option", "## Questions\n### Q1. x\nStatus: open\nRecommendation: B\n"],
@@ -110,6 +112,11 @@ describe("answers", () => {
       accepted: [{ n: 2, value: "no, latency under\n10 ms please" }],
     });
     expect(read("/answer\n1B\nyes")).toMatchObject({ accepted: [], unparsed: 2 });
+  });
+
+  test("trailing space and a listed unknown number", () => {
+    expect(parseQuestions("## Questions\n### Q1. x\nStatus: open\nRecommendation: yes \n").errors).toEqual([]);
+    expect(read("/answer\n1 B\n4. B")).toMatchObject({ accepted: [{ n: 1, value: "B" }], ignored: [4] });
   });
 
   test("yes to a recommendation of no is unclear", () => {

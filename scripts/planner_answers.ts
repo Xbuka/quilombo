@@ -35,7 +35,7 @@ export function parseQuestions(markdown: string): Parsed {
   const errors: string[] = [];
   let round = 0;
   let inSection = false;
-  let fenced = false;
+  let fence = "";
 
   // Each block line, with whether it sits inside a code fence.
   let lines: { line: string; code: boolean }[] = [];
@@ -49,7 +49,7 @@ export function parseQuestions(markdown: string): Parsed {
     const status = statuses.length === 1 ? statuses[0].match(/^Status:\s*(open|answered|replaced)\s*$/)?.[1] : undefined;
     const options = plain.flatMap((l) => l.match(/^- ([A-Z]):/)?.[1] ?? []);
     const recs = plain.filter((l) => /^Recommendation:/.test(l));
-    const found = recs.length === 1 ? recs[0].match(/^Recommendation:\s*(?:\*\*(yes|no|[A-Z])\*\*|(yes|no|[A-Z])(?=[.,;:]|$))/) : null;
+    const found = recs.length === 1 ? recs[0].match(/^Recommendation:\s*(?:\*\*(yes|no|[A-Z])\*\*|(yes|no|[A-Z])(?=\s*$|[.,;:]))/) : null;
     const rec = found?.[1] ?? found?.[2] ?? null;
     if (recs.length > 1) errors.push(`Q${n}: more than one Recommendation`);
     if (!status) errors.push(`Q${n}: needs one Status of open, answered or replaced`);
@@ -64,9 +64,12 @@ export function parseQuestions(markdown: string): Parsed {
   };
 
   for (const line of markdown.split(/\r?\n/)) {
-    const fence = /^\s*```/.test(line);
-    const code = fenced || fence;
-    if (fence) fenced = !fenced;
+    const mark = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+    const code = fence !== "" || mark !== null;
+    if (mark) {
+      if (fence === "") fence = mark[1];
+      else if (mark[1][0] === fence[0] && mark[1].length >= fence.length && mark[2].trim() === "") fence = "";
+    }
     if (!code && /^##? /.test(line)) {
       close();
       inSection = /^## Questions\b/.test(line);
@@ -83,7 +86,7 @@ export function parseQuestions(markdown: string): Parsed {
     if (lines.length > 0) lines.push({ line, code });
   }
   close();
-  if (fenced) errors.push("unclosed code fence");
+  if (fence !== "") errors.push("unclosed code fence");
 
   for (let r = 1; r <= round; r++) {
     const inRound = questions.filter((q) => q.round === r).length;
@@ -152,13 +155,14 @@ export function parseAnswers(event: CommentEvent, questions: Question[], ownerId
   let current: number | null = null;
   let unparsed = 0;
   for (const line of lines.slice(1)) {
-    const match = line.match(/^\s*(\d+)(?:[.):]\s*|\s+)(\S.*)$/);
+    const match = line.match(/^\s*(\d+)([.):]\s*|\s+)(\S.*)$/);
     const number = match ? Number(match[1]) : null;
-    // A number that is no question, after an answer, continues that answer ("10 ms please").
-    if (match && (current === null || questions.some((q) => q.n === number))) {
+    // A bare number that is no question continues the answer before it ("10 ms please").
+    const listed = match !== null && /^[.):]/.test(match[2]);
+    if (match && (current === null || listed || questions.some((q) => q.n === number))) {
       current = number!;
       if (given.has(current)) twice.add(current);
-      given.set(current, [match[2].trim()]);
+      given.set(current, [match[3].trim()]);
     } else if (current !== null && line.trim()) {
       given.get(current)!.push(line.trim());
     } else if (line.trim()) {
@@ -185,6 +189,8 @@ export function parseAnswers(event: CommentEvent, questions: Question[], ownerId
       if (question.recommendation === "no") unclear.push({ n, reason: "yes to a recommendation of no" });
       else if (question.recommendation) accepted.push({ n, kind: "recommendation", value: question.recommendation });
       else unclear.push({ n, reason: "no recommendation to accept" });
+    } else if (bare.toLowerCase() === question.recommendation && question.recommendation === "no") {
+      accepted.push({ n, kind: "recommendation", value: "no" });
     } else if (/^[A-Za-z]$/.test(bare)) {
       const letter = bare.toUpperCase();
       if (question.options.includes(letter)) accepted.push({ n, kind: "option", value: letter });
@@ -212,6 +218,7 @@ export function main(argv: string[]): number {
     const eventFile = flag(argv, "--event");
     const ownerId = Number(flag(argv, "--owner-id"));
     if (file && eventFile && argv[0] === "answers") {
+      if (!Number.isInteger(ownerId) || ownerId <= 0) throw new Error("--owner-id must be a positive number");
       const { questions, errors } = parseQuestions(readFileSync(file, "utf8"));
       if (errors.length > 0) throw new Error(`unreadable question block: ${errors.join("; ")}`);
       console.log(JSON.stringify(parseAnswers(JSON.parse(readFileSync(eventFile, "utf8")), questions, ownerId)));
