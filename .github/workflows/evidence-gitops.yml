@@ -21,6 +21,7 @@ on:
       - ".github/workflows/evidence-gitops.yml"
       - ".github/actions/emit-run-record/**"
       - "scripts/emit_run_record.ts"
+      - "scripts/install_pixies.sh"
       - "scripts/evidence_guard.ts"
       - "scripts/evidence_gitops_summary.ts"
 

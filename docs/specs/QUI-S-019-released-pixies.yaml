@@ -1,0 +1,44 @@
+schema_version: spec/1
+id: QUI-S-019
+repo: quilombo
+app: ci
+milestone: QUI-M-V1.0
+title: Use the released pixies binary instead of the run_record script
+why: ADR-015 keeps one implementation of the receipt, shared as a released binary pinned by version and checksum.
+delivery: partial
+risk_class: medium
+owner_only: false
+depends_on:
+  - QUI-S-009
+in_scope:
+  - An install script that downloads one pinned release and refuses a wrong checksum
+  - The emit-run-record action and the reusable workflows write receipts with the binary
+  - Delete emit_run_record once no workflow on main calls it
+out_of_scope:
+  - validate_adlc, which other quilombo scripts use as a library
+anchors:
+  - path: scripts/install_pixies.sh
+    symbol: install_pixies.sh
+    kind: file_new
+  - path: .github/actions/emit-run-record/action.yml
+    symbol: action.yml
+    kind: file_new
+verify_layers:
+  - unit
+  - ci
+acs:
+  - id: AC-1
+    layer: unit
+    statement: A download that does not match the pinned checksum installs nothing
+    oracle: unit test asserts the exit code and that no binary exists
+    recipe: bun test scripts/install_pixies.test.ts
+    threshold: "100% pass"
+  - id: AC-2
+    layer: ci
+    statement: The adlc-check job writes its receipt with the released binary
+    oracle: check run and uploaded artifact on the pull request
+    recipe: open the pull request
+    threshold: "green"
+tasks:
+  - QUI-T-019-01
+updated: "2026-12-30"
