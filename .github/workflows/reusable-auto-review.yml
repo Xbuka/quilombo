@@ -10,7 +10,8 @@ name: Reusable Auto Review
 # One comment per pull request, replaced on every run; only an approval carries the rubric
 # header. It is posted by the reviewer's own GitHub App when variable
 # REVIEWER_APP_CLIENT_ID and secret REVIEWER_APP_PRIVATE_KEY exist. The artifact gate trusts
-# that app, `boiuna-reviewer`; without it the review does not count.
+# that app, `boiuna-reviewer`; without it the review does not count. The key is a secret of the
+# caller's environment `reviewer`, open to `main` only; the caller still passes it by name.
 
 on:
   workflow_call:
@@ -200,6 +201,7 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: reviewer
     permissions:
       issues: write
       pull-requests: write
