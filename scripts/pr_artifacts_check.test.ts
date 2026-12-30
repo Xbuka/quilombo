@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Artifact, type Comment, type Commit, type Pr, check, evaluate } from "./pr_artifacts_check";
+import { type Artifact, type Comment, type Commit, type Pr, check, evaluate, ownerApproved, pauses } from "./pr_artifacts_check";
 
 const HEAD = "1111111111111111111111111111111111111111";
 const OLD = "2222222222222222222222222222222222222222";
@@ -8,105 +8,107 @@ const COMMITS: Commit[] = [
   { sha: OLD, commit: { author: { name: "dev", email: "dev@example.org" }, message: "chore: init" } },
 ];
 const REVIEW_COMMENT: Comment[] = [
-  { body: `## Review: rubric v1\n\nReviewed SHA \`${HEAD}\`` },
+  { body: `## Review: rubric v1\n\nReviewed SHA \`${HEAD}\`\n\n**Verdict: approve**` },
 ];
 
 function makePr(ref: string, labels: string[] = []): Pr {
   return { number: 1, body: "PR body", head: { sha: HEAD, ref }, labels: labels.map((name) => ({ name })) };
 }
 
-describe("pr_artifacts_check Option A evaluation", () => {
-  test("fails upfront when Contract or mandatory HEAD-pinned Proof is missing before review", () => {
-    const missingBoth = evaluate(
-      { ...makePr("chore/docs"), files: [{ filename: "docs/specs/QUI-S-004.yaml" }] },
-      [],
-      [],
-      COMMITS,
-    );
-    expect(missingBoth.state).toBe("failure");
-    expect(missingBoth.missing).toEqual(["Contract", "Proof"]);
+const BASE: Artifact[] = [
+  { name: "Contract", type: "generic", commit_oid: null },
+  { name: "Proof", type: "generic", commit_oid: HEAD },
+];
+const FULL: Artifact[] = [
+  ...BASE,
+  { name: "Review", type: "generic", commit_oid: HEAD },
+  { name: "Decisions", type: "generic", commit_oid: HEAD },
+];
 
-    const staleProof = evaluate(
-      { ...makePr("feat/alpha"), files: [{ filename: "docs/milestones/alpha.yaml" }] },
-      [],
-      [
-        { name: "Contract", type: "generic", commit_oid: null },
-        { name: "Proof", type: "generic", commit_oid: OLD },
-      ],
-      COMMITS,
-    );
-    expect(staleProof.state).toBe("failure");
-    expect(staleProof.missing).toEqual(["Proof"]);
+describe("pr_artifacts_check evaluation", () => {
+  test("is never successful on any branch while one of the four is missing for HEAD", () => {
+    for (const ref of ["chore/typo", "renovate/x", "feat/alpha"]) {
+      expect(evaluate(makePr(ref), [], [], COMMITS).missing).toEqual(["Contract", "Proof"]);
+      expect(evaluate(makePr(ref), [], BASE, COMMITS).state).toBe("pending");
+      expect(evaluate(makePr(ref), REVIEW_COMMENT, BASE, COMMITS).missing).toEqual(["Review", "Decisions"]);
+      expect(evaluate(makePr(ref), REVIEW_COMMENT, FULL, COMMITS).state).toBe("success");
+    }
+    const stale = [BASE[0], { name: "Proof", type: "generic", commit_oid: OLD }];
+    expect(evaluate(makePr("x"), [], stale, COMMITS).missing).toEqual(["Proof"]);
   });
 
-  test("returns pending on feat/alpha with Contract and HEAD-pinned Proof before review", () => {
-    const artifacts: Artifact[] = [
-      { name: "Contract", type: "generic", commit_oid: null },
-      { name: "Proof", type: "generic", commit_oid: HEAD },
-    ];
-    const res = evaluate(
-      { ...makePr("feat/alpha"), files: [{ filename: "docs/milestones/alpha.yaml" }] },
-      [],
-      artifacts,
-      COMMITS,
-    );
-    expect(res.state).toBe("pending");
-    expect(res.missing).toEqual([]);
+  test("requires Bench A-B on bench or perf labels", () => {
+    expect(evaluate(makePr("x", ["perf"]), REVIEW_COMMENT, FULL, COMMITS).missing).toEqual(["Bench A-B"]);
+    const bench = [...FULL, { name: "Bench A-B", type: "embedded_html", commit_oid: OLD }];
+    expect(evaluate(makePr("x", ["perf"]), REVIEW_COMMENT, bench, COMMITS).state).toBe("success");
   });
 
-  test("requires Review, Decisions on HEAD, and Bench A-B on bench or perf labels", () => {
-    const baseArtifacts: Artifact[] = [
-      { name: "Contract", type: "generic", commit_oid: null },
-      { name: "Proof", type: "generic", commit_oid: HEAD },
-    ];
-    const fail = evaluate(makePr("feat/alpha", ["perf"]), REVIEW_COMMENT, baseArtifacts, COMMITS);
-    expect(fail.state).toBe("failure");
-    expect(fail.missing).toEqual(["Bench A-B", "Review", "Decisions"]);
-
-    const full: Artifact[] = [
-      ...baseArtifacts,
-      { name: "Bench A-B", type: "embedded_html", commit_oid: HEAD },
-      { name: "Review", type: "generic", commit_oid: HEAD },
-      { name: "Decisions", type: "generic", commit_oid: HEAD },
-    ];
-    const ok = evaluate(makePr("feat/alpha", ["perf"]), REVIEW_COMMENT, full, COMMITS);
-    expect(ok.state).toBe("success");
-    expect(ok.missing).toEqual([]);
+  test("fails on a review that does not approve, and on the latest one", () => {
+    const blocking = { body: `### Review: rubric v1\nReviewed SHA \`${HEAD}\`\n\n**Verdict: changes requested**` };
+    expect(evaluate(makePr("x"), [blocking], FULL, COMMITS).state).toBe("failure");
+    expect(evaluate(makePr("x"), [...REVIEW_COMMENT, blocking], FULL, COMMITS).state).toBe("failure");
+    expect(evaluate(makePr("x"), [blocking, ...REVIEW_COMMENT], FULL, COMMITS).state).toBe("success");
   });
 
-  test("succeeds with nothing applicable for plain chore PR without review", () => {
-    const res = evaluate({ ...makePr("chore/typo"), files: [{ filename: "README.md" }] }, [], [], COMMITS);
-    expect(res.state).toBe("success");
-    expect(res.description).toBe("nothing applies yet");
+  test("keeps needs-owner red until the owner approved HEAD", () => {
+    const pr = makePr("x", ["needs-owner"]);
+    expect(evaluate(pr, REVIEW_COMMENT, FULL, COMMITS).state).toBe("failure");
+    expect(evaluate(pr, REVIEW_COMMENT, FULL, COMMITS, { ownerApproved: true }).state).toBe("success");
+    const by = (login: string, state: string, commit_id = HEAD) => ({ state, commit_id, user: { login } });
+    expect(ownerApproved(HEAD, [by("EduardoShibukawa", "APPROVED")])).toBe(true);
+    expect(ownerApproved(HEAD, [by("EduardoShibukawa", "APPROVED", OLD)])).toBe(false);
+    expect(ownerApproved(HEAD, [by("someone", "APPROVED")])).toBe(false);
+    expect(
+      ownerApproved(HEAD, [by("EduardoShibukawa", "APPROVED"), by("EduardoShibukawa", "CHANGES_REQUESTED")]),
+    ).toBe(false);
+  });
+
+  test("keeps update PRs red while the intent is paused", () => {
+    expect(evaluate(makePr("renovate/x"), REVIEW_COMMENT, FULL, COMMITS, { paused: true }).state).toBe("failure");
+    expect(evaluate(makePr("x", ["dependencies"]), REVIEW_COMMENT, FULL, COMMITS, { paused: true }).state).toBe("failure");
+    expect(evaluate(makePr("x"), REVIEW_COMMENT, FULL, COMMITS, { paused: true }).state).toBe("success");
+    expect(pauses("---\nrepo: lago\npause: true\n---\n")).toBe(true);
+    expect(pauses("---\npause: false\n---\npause: true\n")).toBe(false);
   });
 });
 
 describe("pr_artifacts_check review trust", () => {
-  const rubric = (login: string) => ({ body: `### Review: rubric v1\nReviewed SHA \`${HEAD}\``, user: { login } });
+  const rubric = (login: string) => ({
+    body: `### Review: rubric v1\nReviewed SHA \`${HEAD}\`\n**Verdict: approve**`,
+    user: { login },
+  });
   const get = (comments: unknown[], lookup: () => unknown) => async (path: string) => {
     if (path.startsWith("collaborators/")) return lookup();
     if (path.includes("/comments")) return comments;
-    if (path.includes("/files") || path.includes("/artifacts") || path.includes("/commits")) return [];
+    if (/\/(reviews|artifacts|commits)/.test(path)) return [];
     return makePr("chore/x");
   };
 
   test("ignores a rubric-shaped comment from someone without write access", async () => {
     const { result } = await check(get([rubric("outsider")], () => ({ permission: "read" })), 1);
-    expect(result.state).toBe("success");
+    expect(result.missing).toEqual(["Contract", "Proof"]);
   });
 
   test("requires Review and Decisions for a review by someone with write access or claude[bot]", async () => {
-    for (const login of ["owner", "claude[bot]"]) {
+    for (const login of ["owner", "claude[bot]", "boiuna-reviewer[bot]"]) {
       const { result } = await check(get([rubric(login)], () => ({ permission: "admin" })), 1);
-      expect(result.missing).toEqual(["Review", "Decisions"]);
+      expect(result.missing).toEqual(["Contract", "Proof", "Review", "Decisions"]);
     }
+  });
+
+  test("ignores the PR author's own review", async () => {
+    const own = async (path: string) => {
+      const res = await get([rubric("owner")], () => ({ permission: "admin" }))(path);
+      return path === "pulls/1" ? { ...(res as Pr), user: { login: "owner" } } : res;
+    };
+    expect((await check(own, 1)).result.missing).toEqual(["Contract", "Proof"]);
   });
 
   test("treats 404 as no access and fails on any other lookup error", async () => {
     const fail = (status: number) => () => {
       throw Object.assign(new Error("x"), { status });
     };
-    expect((await check(get([rubric("ghost")], fail(404)), 1)).result.state).toBe("success");
+    expect((await check(get([rubric("ghost")], fail(404)), 1)).result.missing).toEqual(["Contract", "Proof"]);
     await expect(check(get([rubric("owner")], fail(500)), 1)).rejects.toThrow();
   });
 });

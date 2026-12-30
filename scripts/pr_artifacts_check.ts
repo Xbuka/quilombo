@@ -3,13 +3,16 @@
  *
  *   bun scripts/pr_artifacts_check.ts --repo <owner/name> --pr <n> [--dry-run] [--fixture <dir>]
  *
- * Option A fail-closed rules:
- *   R1 Contract                   PR-level; required on contract YAML changes or `spec/*` / `feat/*` head branch
- *   R2 Proof                      MANDATORY upfront, pinned to HEAD SHA on contract changes or `spec/*` / `feat/*`
- *   R3 Bench A-B (embedded_html)  label `bench` or `perf`, pinned to a commit of the PR
- *   R4 Review, Decisions          every PR once a rubric review comment for HEAD exists, pinned to HEAD SHA
+ * Fail-closed rules (LAG-ADR-016):
+ *   R1 Contract            every PR
+ *   R2 Proof               every PR, pinned to HEAD SHA
+ *   R3 Review, Decisions   every PR, pinned to HEAD SHA. The latest rubric review of HEAD by a
+ *                          trusted login that is not the PR author must say `**Verdict: approve**`
+ *   R4 Bench A-B           label `bench` or `perf`, pinned to a commit of the PR
+ *   R5 needs-owner         red until the owner's GitHub review approves HEAD
+ *   R6 pause               `pause: true` in the lago intent keeps update PRs red
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export interface Pr {
@@ -17,9 +20,16 @@ export interface Pr {
   body: string | null;
   head: { sha: string; ref: string };
   labels: { name: string }[];
+  user?: { login?: string } | null;
 }
-export interface PrFile {
-  filename: string;
+export interface PrReview {
+  state: string;
+  commit_id: string;
+  user?: { login?: string } | null;
+}
+export interface Gate {
+  ownerApproved?: boolean;
+  paused?: boolean;
 }
 export interface Comment {
   body: string | null;
@@ -44,9 +54,11 @@ export interface Result {
 export const CONTEXT = "pr-artifacts";
 /** Marks a Review artifact that holds the proposal judge's verdict and no rubric review. */
 export const JUDGE_ONLY = "<!-- pr-artifacts:judge-only -->";
-const CONTRACT_PATH = /^docs\/(?:.+\/)?(?:specs|tasks|milestones)\/.*\.ya?ml$|^docs\/(?:.+\/)?specs\/|^intents\/.+\.spec\.md$/;
 const RUBRIC_HEADER = /^#{1,3}\s*Review:\s*rubric v\d+/m;
 const REVIEWED_SHA = /Reviewed SHA `([0-9a-f]{7,40})`/;
+const APPROVE = /^\*\*Verdict: approve\*\*\s*$/m;
+/** Same logins as CODEOWNERS. */
+export const OWNERS = ["EduardoShibukawa"];
 
 /** A rubric review comment matching the current PR head SHA. */
 export function reviewedHead(head: string, comments: Comment[]): boolean {
@@ -57,7 +69,7 @@ export function reviewedHead(head: string, comments: Comment[]): boolean {
   });
 }
 
-const TRUSTED_BOTS = new Set(["claude[bot]"]);
+const TRUSTED_BOTS = new Set(["boiuna-reviewer[bot]", "claude[bot]"]);
 
 /**
  * The rubric reviews of `head` written by someone who can push. `author_association` is not
@@ -67,11 +79,13 @@ export async function trustedReviews<T extends Comment>(
   head: string,
   comments: T[],
   canPush: (login: string) => Promise<boolean>,
+  author?: string,
 ): Promise<T[]> {
   const known = new Map<string, boolean>();
   const trusted: T[] = [];
   for (const c of comments.filter((c) => reviewedHead(head, [c]))) {
     const login = c.user?.login ?? "";
+    if (author && login === author) continue;
     if (TRUSTED_BOTS.has(login)) trusted.push(c);
     else if (/^[\w-]+$/.test(login)) {
       if (!known.has(login)) known.set(login, await canPush(login));
@@ -83,50 +97,57 @@ export async function trustedReviews<T extends Comment>(
 
 export const hasWrite = (permission: unknown): boolean => permission === "admin" || permission === "write";
 
-export function isArtifactManagedBranch(ref: string): boolean {
-  return ref.startsWith("spec/") || ref.startsWith("feat/");
+/** A dependency update, from Renovate or an agent: what `pause` stops. */
+export function isUpdatePr(pr: Pr): boolean {
+  return pr.head.ref.startsWith("renovate/") || pr.labels.some((l) => l.name === "dependencies");
 }
 
-export function evaluate(
-  pr: Pr & { files?: PrFile[] },
-  comments: Comment[],
-  artifacts: Artifact[],
-  commits: Commit[],
-): Result {
+export const pauses = (intent: string): boolean =>
+  /^pause:\s*true\s*$/m.test(/^---\r?\n([\s\S]*?)\r?\n---/.exec(intent)?.[1] ?? "");
+
+/** True when an owner's latest decisive review approves exactly `head`. */
+export function ownerApproved(head: string, reviews: PrReview[]): boolean {
+  return OWNERS.some((owner) => {
+    const last = reviews
+      .filter((r) => r.user?.login === owner && ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(r.state))
+      .at(-1);
+    return last?.state === "APPROVED" && last.commit_id === head;
+  });
+}
+
+/** `comments` must already be the trusted ones (see `trustedReviews`). */
+export function evaluate(pr: Pr, comments: Comment[], artifacts: Artifact[], commits: Commit[], gate: Gate = {}): Result {
   const head = pr.head.sha;
-  const managedBranch = isArtifactManagedBranch(pr.head.ref);
-  const changesContract = (pr.files ?? []).some((f) => CONTRACT_PATH.test(f.filename));
-  const requiresContractAndProof = managedBranch || changesContract;
   const prShas = new Set(commits.map((c) => c.sha));
   // Only the second line counts, where CI writes it: a rubric review quoting the marker still counts.
   const judgeOnly = (a: Artifact) => a.name === "Review" && a.body?.split(/\r?\n/)[1] === JUDGE_ONLY;
   const named = (n: string) => artifacts.filter((a) => a.name === n && !judgeOnly(a));
   const pinnedTo = (n: string, ok: (sha: string) => boolean, type?: string) =>
     named(n).some((a) => a.commit_oid !== null && ok(a.commit_oid) && (!type || a.type === type));
+  const red = (description: string, missing: string[] = []): Result => ({ state: "failure", missing, description });
+  const absent = (missing: string[]) => red(`missing: ${missing.join(", ")}`, missing);
+
+  if (gate.paused && isUpdatePr(pr)) return red("intent is paused: updates wait");
   const missing: string[] = [];
+  if (named("Contract").length === 0) missing.push("Contract");
+  if (!pinnedTo("Proof", (s) => s === head)) missing.push("Proof");
 
-  if (requiresContractAndProof) {
-    if (named("Contract").length === 0) missing.push("Contract");
-    if (!pinnedTo("Proof", (s) => s === head)) missing.push("Proof");
-  }
-
-  const requiresBench = pr.labels.some((l) => l.name === "bench" || l.name === "perf");
-  const reviewed = reviewedHead(head, comments);
-  if (reviewed) {
-    if (requiresBench && !pinnedTo("Bench A-B", (s) => prShas.has(s), "embedded_html")) {
-      missing.push("Bench A-B");
-    }
-    for (const n of ["Review", "Decisions"]) {
-      if (!pinnedTo(n, (s) => s === head)) missing.push(n);
-    }
-  }
-  if (missing.length > 0) {
-    return { state: "failure", missing, description: `missing: ${missing.join(", ")}` };
-  }
-  if (requiresContractAndProof && !reviewed) {
+  const review = comments.filter((c) => reviewedHead(head, [c])).at(-1);
+  if (!review) {
+    if (missing.length > 0) return absent(missing);
     return { state: "pending", missing, description: "waiting for review" };
   }
-  return { state: "success", missing, description: reviewed ? "all artifacts present" : "nothing applies yet" };
+  if (!APPROVE.test(review.body ?? "")) return red("the review does not approve this commit", missing);
+  const bench = pr.labels.some((l) => l.name === "bench" || l.name === "perf");
+  if (bench && !pinnedTo("Bench A-B", (s) => prShas.has(s), "embedded_html")) missing.push("Bench A-B");
+  for (const n of ["Review", "Decisions"]) {
+    if (!pinnedTo(n, (s) => s === head)) missing.push(n);
+  }
+  if (missing.length > 0) return absent(missing);
+  if (pr.labels.some((l) => l.name === "needs-owner") && !gate.ownerApproved) {
+    return red("needs-owner: waiting for the owner's approval of this commit");
+  }
+  return { state: "success", missing, description: "all artifacts present" };
 }
 
 type Fetch = (path: string) => Promise<unknown>;
@@ -146,8 +167,8 @@ function fixture(dir: string): Fetch {
   const file = (path: string) =>
     path.startsWith("collaborators/")
       ? "permission"
-      : path.includes("/files")
-      ? "files"
+      : path.includes("/reviews")
+      ? "reviews"
       : path.includes("/comments")
         ? "comments"
         : path.includes("/artifacts")
@@ -155,7 +176,22 @@ function fixture(dir: string): Fetch {
           : path.includes("/commits")
             ? "commits"
             : "pr";
-  return async (path) => JSON.parse(readFileSync(join(dir, `${file(path)}.json`), "utf8"));
+  return async (path) => {
+    const name = join(dir, `${file(path)}.json`);
+    // Fixtures written before the owner rule have no reviews.
+    if (file(path) === "reviews" && !existsSync(name)) return [];
+    return JSON.parse(readFileSync(name, "utf8"));
+  };
+}
+
+/** The intent of the brain's default branch; any failure to read it stops the run. */
+async function brainIntent(token: string): Promise<string> {
+  const base = process.env.GITHUB_API_URL ?? "https://api.github.com";
+  const res = await fetch(`${base}/repos/Xbuka/lago/contents/docs/intent.md`, {
+    headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github.raw+json" },
+  });
+  if (!res.ok) throw new Error(`GET lago intent: HTTP ${res.status}`);
+  return res.text();
 }
 
 async function pages<T>(get: Fetch, path: string): Promise<T[]> {
@@ -169,9 +205,12 @@ async function pages<T>(get: Fetch, path: string): Promise<T[]> {
   return all;
 }
 
-export async function check(get: Fetch, n: number): Promise<{ sha: string; result: Result }> {
+export async function check(
+  get: Fetch,
+  n: number,
+  intent: () => Promise<string> = async () => "",
+): Promise<{ sha: string; result: Result }> {
   const pr = (await get(`pulls/${n}`)) as Pr;
-  const files = await pages<PrFile>(get, `pulls/${n}/files`);
   const comments = await pages<Comment>(get, `issues/${n}/comments`);
   const artifacts = await pages<Artifact>(get, `pulls/${n}/artifacts?commit_oid=all`);
   const commits = await pages<Commit>(get, `pulls/${n}/commits`);
@@ -184,8 +223,13 @@ export async function check(get: Fetch, n: number): Promise<{ sha: string; resul
       throw err;
     }
   };
-  const reviews = await trustedReviews(pr.head.sha, comments, canPush);
-  return { sha: pr.head.sha, result: evaluate({ ...pr, files }, reviews, artifacts, commits) };
+  const reviews = await trustedReviews(pr.head.sha, comments, canPush, pr.user?.login);
+  const approvals = await pages<PrReview>(get, `pulls/${n}/reviews`);
+  const gate = {
+    ownerApproved: ownerApproved(pr.head.sha, approvals),
+    paused: isUpdatePr(pr) && pauses(await intent()),
+  };
+  return { sha: pr.head.sha, result: evaluate(pr, reviews, artifacts, commits, gate) };
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -202,7 +246,9 @@ async function main(argv: string[]): Promise<number> {
     console.error("usage: pr_artifacts_check.ts --repo <owner/name> --pr <n> [--dry-run] [--fixture <dir>] (GITHUB_TOKEN)");
     return 2;
   }
-  const { sha, result } = await check(dir ? fixture(dir) : api(repo, token), n);
+  const { sha, result } = dir
+    ? await check(fixture(dir), n)
+    : await check(api(repo, token), n, () => brainIntent(token));
   console.log(`BOIUNA_PR_ARTIFACTS ${JSON.stringify({ pr: n, sha, ...result })}`);
   if (dry) return 0;
   const base = process.env.GITHUB_API_URL ?? "https://api.github.com";
