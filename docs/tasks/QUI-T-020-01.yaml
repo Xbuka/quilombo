@@ -13,7 +13,7 @@ anchors:
     symbol: plan
     kind: config_key
   - path: infra/github/environments.tf
-    symbol: github_repository_environment.github_org
+    symbol: github_repository_environment.stack
     kind: config_key
 touch:
   - .github/workflows/reusable-tofu.yml
@@ -23,6 +23,6 @@ touch:
 tests_frozen: []
 verify_commands:
   - bun test
-done_when: Pull requests run no job with a secret and the environment is declared.
+done_when: Pull requests run no job with a secret and the environments are declared.
 max_diff_lines: 200
 updated: "2026-12-30"
