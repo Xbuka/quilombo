@@ -224,7 +224,7 @@ async function pages<T>(get: Fetch, path: string): Promise<T[]> {
 export async function check(
   get: Fetch,
   n: number,
-  intent: () => Promise<string> = async () => "",
+  intent: () => Promise<string> = async () => "---\npause: false\n---",
 ): Promise<{ sha: string; result: Result }> {
   const pr = (await get(`pulls/${n}`)) as Pr;
   const comments = await pages<Comment>(get, `issues/${n}/comments`);

@@ -112,6 +112,12 @@ describe("pr_artifacts_check review trust", () => {
     }
   });
 
+  test("checks an update PR without an intent source", async () => {
+    const update = async (path: string) =>
+      path === "pulls/1" ? makePr("renovate/x") : get([], () => ({}))(path);
+    expect((await check(update, 1)).result.missing).toEqual(["Contract", "Proof"]);
+  });
+
   test("ignores the PR author's own review", async () => {
     const own = async (path: string) => {
       const res = await get([rubric("owner")], () => ({ permission: "admin" }))(path);

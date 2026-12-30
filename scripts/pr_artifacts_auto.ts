@@ -114,7 +114,7 @@ export function decisionsFrom(body: string | null): string | null {
   return found === "" || /^<[^>]*>$/.test(found) ? null : found;
 }
 
-const PRESET = /^## Decisions\n(- Opened by Renovate under the shared rules[^\n]*)$/m;
+const PRESET = /^## Decisions\n+(- Opened by Renovate under the shared rules[^\n]*)$/m;
 
 /** A Renovate body quotes release notes: only the section the shared preset writes counts. */
 export function presetDecisions(body: string | null): string | null {
@@ -243,18 +243,21 @@ export async function run(api: Api, sleep: Sleep, opts: AutoOptions): Promise<Re
   try {
     if (!opts.reviewOnly) {
       const files = (await pages<{ filename: string }>(api, sleep, `repos/${repo}/pulls/${pr}/files`)).map((f) => f.filename);
-      let source = opts.repoDir;
-      let milestone = milestoneFor(source, files, info.body) ?? activeMilestone(source);
-      if (!milestone && opts.brain) {
-        source = opts.brain;
-        milestone = activeMilestone(source);
-      }
       if (!mayWrite(existing, "Contract", null)) report.Contract = "kept";
-      else if (!milestone) report.Contract = "no milestone found";
       else {
+        // A broken milestone file in the PR fails the Contract alone, not the other artifacts.
         try {
-          const body = renderContractMarkdown({ repoPath: source, milestone, brainPath: opts.brain });
-          await put("Contract", `${MARKER}\n${body}`);
+          let source = opts.repoDir;
+          let milestone = milestoneFor(source, files, info.body) ?? activeMilestone(source);
+          if (!milestone && opts.brain) {
+            source = opts.brain;
+            milestone = activeMilestone(source);
+          }
+          if (!milestone) report.Contract = "no milestone found";
+          else {
+            const body = renderContractMarkdown({ repoPath: source, milestone, brainPath: opts.brain });
+            await put("Contract", `${MARKER}\n${body}`);
+          }
         } catch (err) {
           report.Contract = `failed: ${(err as Error).message}`;
         }
