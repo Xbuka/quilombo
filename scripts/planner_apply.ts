@@ -79,6 +79,10 @@ function checkAdr(old: string, next: string, answers: Context["answers"]): strin
   const before = parseQuestions(old);
   const after = parseQuestions(next);
   errors.push(...after.errors);
+  // A heading the parser does not read could take the answer line in place of the real question.
+  if ((next.match(/^### Q\d+\./gm) ?? []).length !== after.questions.length) {
+    errors.push("a question heading outside the Questions sections");
+  }
   if (next.includes("\r")) errors.push("carriage return in the ADR");
   const accepted = new Set(answers.accepted.map((a) => a.n));
   const unclear = new Set(answers.unclear.map((u) => u.n));
@@ -154,7 +158,8 @@ export function recordAnswers(adr: string, context: Context): string {
     const [start, end] = blockOf(lines, answer.n);
     const at = lines.findIndex((l, i) => i > start && i < end && /^Answer:/.test(l));
     if (at < 0) continue;
-    const value = answer.value.replace(/\s+/g, " ").replace(/[`<>\[\]]/g, "");
+    // Escaped, never removed: the owner's words stay as written and cannot form links or HTML.
+    const value = answer.value.replace(/\s+/g, " ").replace(/[&`<>\[\]]/g, (c) => `&#${c.charCodeAt(0)};`);
     const how = answer.kind === "recommendation" ? " (the recommendation)" : "";
     lines[at] = `Answer: ${value}${how}. [Comment](${context.comment_url})`;
   }

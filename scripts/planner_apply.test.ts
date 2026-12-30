@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { apply, check, type Context } from "./planner_apply";
+import { apply, check, recordAnswers, type Context } from "./planner_apply";
 
 const ADR = "docs/adr/ADR-099-x.md";
 const SPEC = "docs/specs/LAG-S-099-x.yaml";
@@ -50,6 +50,7 @@ describe("planner_apply", () => {
     ["text continuing the answer", [{ path: ADR, content: OLD.replace(q(1, "open"), q(1, "answered", "Answer: x\nmore of it")) }]],
     ["two answer lines", [{ path: ADR, content: OLD.replace(q(1, "open"), q(1, "answered", "Answer: x\n\nAnswer: y")) }]],
     ["no answer line", [{ path: ADR, content: OLD.replace(q(1, "open"), q(1, "answered")) }]],
+    ["a decoy heading", [{ path: ADR, content: answered.replace("# ADR\n", `# ADR\n\n## Context\n\n${q(1, "answered", "Answer: x.")}\n`) }]],
     ["a lost answer", [{ path: "docs/research/topic.md", content: "n" }]],
     ["an unrecorded answer", [{ path: ADR, content: OLD }]],
     ["a rewritten title", [{ path: ADR, content: answered.replace("### Q1. T", "### Q1. Other") }]],
@@ -64,6 +65,11 @@ describe("planner_apply", () => {
     const dir = checkout();
     expect(apply(dir, context, files).length).toBeGreaterThan(0);
     expect(readFileSync(join(dir, ADR), "utf8")).toBe(OLD);
+  });
+
+  test("keeps the owner's free text, escaped", () => {
+    const text: Context = { ...context, answers: { accepted: [{ n: 1, kind: "text", value: "p95 < 10 ms [x]" }], unclear: [], ignored: [], unparsed: 0 } };
+    expect(recordAnswers(answered, text)).toContain("Answer: p95 &#60; 10 ms &#91;x&#93;. [Comment]");
   });
 
   test("refuses to write through a symbolic link", () => {
