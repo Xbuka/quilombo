@@ -1,0 +1,86 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Shared dependency rules of Boiuna (LAG-ADR-016). Everything waits for the owner unless a rule below says it is small. Automatic merging stays off until pr-artifacts is a required check (LAG-T-012-07).",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "semanticCommits": "enabled",
+  "rangeStrategy": "pin",
+  "minimumReleaseAge": "7 days",
+  "minimumReleaseAgeBehaviour": "timestamp-required",
+  "internalChecksFilter": "strict",
+  "rebaseWhen": "behind-base-branch",
+  "separateMinorPatch": true,
+  "automerge": false,
+  "labels": ["dependencies", "needs-owner"],
+  "prBodyNotes": [
+    "## Decisions\n- Opened by Renovate under the shared rules of `LAG-ADR-016` (`LAG-S-012`). `needs-owner` means the update waits for the owner."
+  ],
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "minimumReleaseAge": null,
+    "schedule": ["at any time"]
+  },
+  "packageRules": [
+    {
+      "description": "Small: a patch of an x.y.z version, grouped weekly",
+      "matchUpdateTypes": ["patch"],
+      "matchCurrentVersion": "/^v?[0-9]{1,3}\\.[0-9]+\\.[0-9]+$/",
+      "labels": ["dependencies"],
+      "groupName": "small updates",
+      "schedule": ["before 6am on monday"]
+    },
+    {
+      "description": "Small: a minor of a version from 1.0 on, grouped weekly",
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "/^v?[1-9][0-9]{0,2}\\.[0-9]+\\.[0-9]+$/",
+      "labels": ["dependencies"],
+      "groupName": "small updates",
+      "schedule": ["before 6am on monday"]
+    },
+    {
+      "description": "Workflows and Actions run with write tokens",
+      "matchManagers": ["github-actions"],
+      "labels": ["dependencies", "needs-owner"],
+      "groupName": null
+    },
+    {
+      "description": "tempo runs main on the owner's Mac",
+      "matchRepositories": ["Xbuka/tempo"],
+      "labels": ["dependencies", "needs-owner"]
+    },
+    {
+      "description": "Inference engines and models also need Bench A-B and are never grouped",
+      "matchPackageNames": ["/(mtplx|llama|mlx|vllm|transformers|torch|cudarc|metal|candle|safetensors|tokenizers)/i"],
+      "labels": ["dependencies", "needs-owner", "bench"],
+      "groupName": null
+    },
+    {
+      "description": "A digest that changes under the same version is a compromise signal: open nothing until the owner asks on the dashboard. It has no release date, so it has no age to wait for",
+      "matchUpdateTypes": ["digest", "replacement"],
+      "dependencyDashboardApproval": true,
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "Pinning has no release date",
+      "matchUpdateTypes": ["pin", "pinDigest"],
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "A major from 20 to 29 with a month-like minor may be a calendar version",
+      "matchCurrentVersion": "/^v?2[0-9]\\.([0-9]|1[0-2])\\./",
+      "labels": ["dependencies", "needs-owner"],
+      "groupName": null
+    },
+    {
+      "description": "A new minor of a language runtime can break",
+      "matchUpdateTypes": ["minor"],
+      "matchDepNames": ["python", "node", "bun", "rust", "elixir", "erlang"],
+      "labels": ["dependencies", "needs-owner"],
+      "groupName": null
+    },
+    {
+      "description": "Runtime constraints are not dependencies to pin",
+      "matchDepTypes": ["required_version", "requires-python", "engines"],
+      "enabled": false
+    }
+  ]
+}
