@@ -24,7 +24,7 @@ on:
         description: Pinned Xbuka/tempo SHA or tag
         type: string
         required: false
-        default: "9a1a61ad840d9735277de213ecbfa2033a16dcb0"
+        default: "5f95979c661569a6786577e63d6cfc9fcf8886a9"
       rubric:
         description: Rubric path inside tempo, so another judge (for example of plans) can reuse this
         type: string
