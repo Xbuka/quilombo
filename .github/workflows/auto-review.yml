@@ -1,0 +1,28 @@
+name: auto-review
+
+# Runs from `main` (pull_request_target), so a PR cannot edit its own reviewer. Nothing runs
+# until the repository variable AUTO_REVIEW_ENABLED is `true`, set once the Mac runner is up.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+  statuses: write
+
+concurrency:
+  group: auto-review-${{ github.event.pull_request.number }}-${{ github.event.action == 'edited' && github.event.changes.base == null }}
+  cancel-in-progress: true
+
+jobs:
+  auto-review:
+    # An edit matters only when it changes the base branch.
+    if: >-
+      vars.AUTO_REVIEW_ENABLED == 'true' && !github.event.pull_request.draft &&
+      (github.event.action != 'edited' || github.event.changes.base != null)
+    uses: ./.github/workflows/reusable-auto-review.yml
+    secrets:
+      REVIEWER_APP_PRIVATE_KEY: ${{ secrets.REVIEWER_APP_PRIVATE_KEY }}
