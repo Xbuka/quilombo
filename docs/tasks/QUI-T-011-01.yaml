@@ -1,0 +1,25 @@
+schema_version: task/1
+id: QUI-T-011-01
+spec: QUI-S-011
+milestone: QUI-M-V0.4
+repo: quilombo
+title: Deploy Port, adapters and swap test
+objective: Rehearse deploy, rollback and provider swap on local containers.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: scripts/deploy/rehearse.ts
+    symbol: rehearse
+    kind: function
+touch:
+  - scripts/deploy/rehearse.ts
+  - scripts/deploy_rehearsal.ts
+tests_frozen: []
+verify_commands:
+  - bun test
+  - bun scripts/deploy_rehearsal.ts
+done_when: Tests pass and the swap test writes a partial receipt that validates.
+max_diff_lines: 750
+updated: "2026-12-29"

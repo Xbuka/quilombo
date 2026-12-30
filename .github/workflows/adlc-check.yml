@@ -87,3 +87,5 @@ jobs:
           sparse-checkout: schemas
       - name: Compare run_record mirror with canonical schema
         run: cmp lago/schemas/run_record.schema.json target/schemas/run_record.schema.json
+      - name: Compare deploy_smoke_receipt mirror with canonical schema
+        run: cmp lago/schemas/deploy_smoke_receipt.schema.json target/schemas/deploy_smoke_receipt.schema.json

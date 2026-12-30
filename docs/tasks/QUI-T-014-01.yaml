@@ -1,0 +1,25 @@
+schema_version: task/1
+id: QUI-T-014-01
+spec: QUI-S-014
+milestone: QUI-M-V0.4
+repo: quilombo
+title: Cloud Run adapter
+objective: Implement the Deploy Port for Cloud Run without deploying.
+executor_hint: claude
+acs:
+  - AC-1
+anchors:
+  - path: scripts/deploy/adapters/cloudrun.ts
+    symbol: cloudRunAdapter
+    kind: function
+touch:
+  - scripts/deploy/adapters/cloudrun.ts
+  - scripts/deploy/port.ts
+  - scripts/deploy/rehearse.ts
+  - scripts/deploy.test.ts
+tests_frozen: []
+verify_commands:
+  - bun test
+done_when: Tests pass and no cloud call is made.
+max_diff_lines: 300
+updated: "2026-12-29"
