@@ -1,12 +1,14 @@
 name: auto-review
 
-# Runs from `main` (pull_request_target), so a PR cannot edit its own reviewer. The review
-# needs the `agy-judge` runner on the owner's Mac: while it is offline the run waits. The
-# review is advisory and `auto-review` is not a required check.
+# Runs from `main` (workflow_run), so a PR cannot edit its own reviewer. GitHub blocks
+# pull_request_target by default in public repositories; the PR is never checked out here.
+# The review needs the `agy-judge` runner on the owner's Mac: while it is offline the run
+# waits. It is advisory and `auto-review` is not a required check.
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+  workflow_run:
+    workflows: ["ADLC Check"]
+    types: [requested]
 
 permissions:
   contents: read
@@ -15,15 +17,17 @@ permissions:
   statuses: write
 
 concurrency:
-  group: auto-review-${{ github.event.pull_request.number }}-${{ github.event.action == 'edited' && github.event.changes.base == null }}
+  group: auto-review-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: true
 
 jobs:
   auto-review:
-    # An edit matters only when it changes the base branch.
+    # Forks never reach the Mac.
     if: >-
-      !github.event.pull_request.draft &&
-      (github.event.action != 'edited' || github.event.changes.base != null)
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     uses: ./.github/workflows/reusable-auto-review.yml
+    with:
+      head_sha: ${{ github.event.workflow_run.head_sha }}
     secrets:
       REVIEWER_APP_PRIVATE_KEY: ${{ secrets.REVIEWER_APP_PRIVATE_KEY }}
