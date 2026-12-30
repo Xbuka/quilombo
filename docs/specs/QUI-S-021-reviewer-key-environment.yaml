@@ -1,0 +1,44 @@
+schema_version: spec/1
+id: QUI-S-021
+repo: quilombo
+app: ci
+milestone: QUI-M-V1.0
+title: Keep the reviewer app key to jobs that run from main
+why: The artifact gate trusts the reviewer app, so only the workflow on main may post as it.
+delivery: implemented-unverified
+risk_class: high
+owner_only: true
+depends_on:
+  - QUI-S-017
+in_scope:
+  - The report job of the reusable auto review uses the environment reviewer
+  - The reviewer environment, limited to main, declared in OpenTofu for each reviewed repository
+out_of_scope:
+  - Creating, moving or rotating the key, which belong to the owner
+  - Moving the pin of the callers in the other repositories, which follows the merge
+anchors:
+  - path: .github/workflows/reusable-auto-review.yml
+    symbol: report
+    kind: config_key
+  - path: infra/github/reviewer_environment.tf
+    symbol: github_repository_environment.reviewer
+    kind: file_new
+verify_layers:
+  - ci
+  - security
+acs:
+  - id: AC-1
+    layer: ci
+    statement: The auto review of a pull request still posts as the reviewer app
+    oracle: review comment and status on a pull request after the merge
+    recipe: open a pull request
+    threshold: "posted by boiuna-reviewer"
+  - id: AC-2
+    layer: security
+    statement: The reviewer key is an environment secret and no repository or organization copy is left
+    oracle: the owner reads the secrets settings
+    recipe: settings, secrets and environments
+    threshold: "none left"
+tasks:
+  - QUI-T-021-01
+updated: "2026-12-30"
