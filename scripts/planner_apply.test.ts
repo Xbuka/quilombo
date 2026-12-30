@@ -13,7 +13,7 @@ const context: Context = {
   answers: { accepted: [{ n: 1, kind: "recommendation", value: "yes" }], unclear: [], ignored: [], unparsed: 0 },
   comment_url: "https://github.com/o/r/pull/1#issuecomment-1",
 };
-const answered = OLD.replace(q(1, "open"), q(1, "answered", "Answer: no, the model says.\nsecond line of the model"));
+const answered = OLD.replace(q(1, "open"), q(1, "answered", "Answer: no, the model says."));
 const dirs: string[] = [];
 
 function checkout(): string {
@@ -37,7 +37,6 @@ describe("planner_apply", () => {
     const written = readFileSync(join(dir, ADR), "utf8");
     expect(written).toContain(`Answer: yes (the recommendation). [Comment](${context.comment_url})`);
     expect(written).not.toContain("the model says");
-    expect(written).not.toContain("second line of the model");
   });
 
   test.each([
@@ -48,6 +47,9 @@ describe("planner_apply", () => {
     ["the spec", [{ path: ADR, content: answered }, { path: SPEC, content: "delivery: approved\n" }]],
     ["a research note", [{ path: ADR, content: answered }, { path: "docs/research/topic.md", content: "n" }]],
     ["text after the frontmatter mark", [{ path: ADR, content: answered.replace("proposed\n---", "proposed\n---x\nstatus: accepted\n---") }]],
+    ["text continuing the answer", [{ path: ADR, content: OLD.replace(q(1, "open"), q(1, "answered", "Answer: x\nmore of it")) }]],
+    ["two answer lines", [{ path: ADR, content: OLD.replace(q(1, "open"), q(1, "answered", "Answer: x\n\nAnswer: y")) }]],
+    ["no answer line", [{ path: ADR, content: OLD.replace(q(1, "open"), q(1, "answered")) }]],
     ["a lost answer", [{ path: "docs/research/topic.md", content: "n" }]],
     ["an unrecorded answer", [{ path: ADR, content: OLD }]],
     ["a rewritten title", [{ path: ADR, content: answered.replace("### Q1. T", "### Q1. Other") }]],

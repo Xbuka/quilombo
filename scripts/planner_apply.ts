@@ -44,6 +44,7 @@ export function check(dir: string, context: Context, files: File[]): string[] {
   const errors: string[] = [];
   if (!Array.isArray(files) || files.length === 0) return ["no file proposed"];
   if (files.some((f) => typeof f?.path !== "string" || typeof f?.content !== "string")) return ["malformed file"];
+  if (!/^docs\/adr\/[A-Za-z0-9._-]+\.md$/.test(context.adr_path)) return ["the ADR path is not under docs/adr"];
   if (new Set(files.map((f) => f.path)).size !== files.length) errors.push("a path appears twice");
   if ((context.answers.accepted.length > 0 || context.answers.unclear.length > 0) && !files.some((f) => f.path === context.adr_path)) {
     errors.push("the ADR is missing, so the answers would be lost");
@@ -66,7 +67,7 @@ export function check(dir: string, context: Context, files: File[]): string[] {
     const old = existsSync(full) ? readFileSync(full, "utf8") : "";
     if (path === context.adr_path) {
       if (!old) errors.push("the ADR is not in the checkout");
-      errors.push(...checkAdr(old, content, context.answers));
+      errors.push(...checkAdr(old, content, context.answers), ...answerShape(content, context));
     }
   }
   return errors;
@@ -122,31 +123,42 @@ function kept(was: string, now: string): boolean {
     });
 }
 
+/** Lines of one question, from its heading to the next heading. */
+function blockOf(lines: string[], n: number): [number, number] {
+  const start = lines.findIndex((l) => l.match(/^### Q(\d+)\./)?.[1] === String(n));
+  if (start < 0) return [0, 0];
+  const after = lines.findIndex((l, i) => i > start && /^#{1,3} /.test(l));
+  return [start, after < 0 ? lines.length : after];
+}
+
+/**
+ * Each accepted question needs one `Status: answered` and one `Answer:` line that is a
+ * paragraph of its own, so replacing that line cannot drop or keep anything else.
+ */
+function answerShape(adr: string, context: Context): string[] {
+  const lines = adr.split("\n");
+  return context.answers.accepted.flatMap(({ n }) => {
+    const block = lines.slice(...blockOf(lines, n));
+    const at = block.flatMap((l, i) => (/^Answer:/.test(l) ? [i] : []));
+    const statuses = block.filter((l) => /^Status:/.test(l));
+    if (statuses.length !== 1 || at.length !== 1) return [`Q${n}: needs exactly one Status and one Answer line`];
+    const next = block[at[0] + 1] ?? "";
+    return next.trim() && !/^(- |Status:|Recommendation:)/.test(next) ? [`Q${n}: text continues the Answer line`] : [];
+  });
+}
+
 /** The `Answer:` line comes from the owner's comment, never from the model. */
 export function recordAnswers(adr: string, context: Context): string {
-  let current: number | null = null;
-  let dropping = false;
-  return adr
-    .split("\n")
-    .flatMap((line) => {
-      const heading = line.match(/^### Q(\d+)\./);
-      if (heading) current = Number(heading[1]);
-      else if (/^#{1,3} /.test(line)) current = null;
-      const answer = context.answers.accepted.find((a) => a.n === current);
-      if (!answer) return [line];
-      if (/^Answer:/.test(line)) {
-        dropping = true;
-        return [];
-      }
-      // The rest of the model's answer paragraph goes too.
-      if (dropping && line.trim() && !/^(#|- |Status:|Recommendation:)/.test(line)) return [];
-      dropping = false;
-      if (!/^Status:\s*answered\s*$/.test(line)) return [line];
-      const value = answer.value.replace(/\s+/g, " ").replace(/[`<>\[\]]/g, "");
-      const how = answer.kind === "recommendation" ? " (the recommendation)" : "";
-      return [line, `Answer: ${value}${how}. [Comment](${context.comment_url})`];
-    })
-    .join("\n");
+  const lines = adr.split("\n");
+  for (const answer of context.answers.accepted) {
+    const [start, end] = blockOf(lines, answer.n);
+    const at = lines.findIndex((l, i) => i > start && i < end && /^Answer:/.test(l));
+    if (at < 0) continue;
+    const value = answer.value.replace(/\s+/g, " ").replace(/[`<>\[\]]/g, "");
+    const how = answer.kind === "recommendation" ? " (the recommendation)" : "";
+    lines[at] = `Answer: ${value}${how}. [Comment](${context.comment_url})`;
+  }
+  return lines.join("\n");
 }
 
 export function apply(dir: string, context: Context, files: File[]): string[] {

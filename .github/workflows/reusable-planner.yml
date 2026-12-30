@@ -207,6 +207,11 @@ jobs:
       contents: read
       pull-requests: write
     steps:
+      # Before any checkout, so no file of the pull request reaches the tool setup.
+      - name: Setup mise
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          install_args: bun@1.5.0 gitleaks@8.28.0
       - name: Checkout the planner scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -220,10 +225,6 @@ jobs:
           ref: ${{ needs.collect.outputs.sha }}
           path: head
           persist-credentials: false
-      - name: Setup mise
-        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
-        with:
-          install_args: bun@1.5.0 gitleaks@8.28.0
       - name: Check and scan
         id: scan
         shell: bash
@@ -235,7 +236,8 @@ jobs:
           printf '%s' "$CONTEXT" | base64 --decode > context.json
           printf '%s' "$PROPOSED" | base64 --decode > proposed.json
           mise x bun@1.5.0 -- bun quilombo/scripts/planner_apply.ts --dir head --context context.json --proposed proposed.json
-          git -C head add -A
+          # Only the ADR: line ending rules of the pull request must not stage anything else.
+          git -C head add -- "$(jq -r .adr_path context.json)"
           if git -C head diff --cached --quiet; then exit 0; fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
           # Scan copies in a clean folder, so no file of the pull request can switch the scan off.
