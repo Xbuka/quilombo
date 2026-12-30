@@ -18,6 +18,28 @@ export interface BootstrapOptions {
 }
 
 const QUILOMBO_ROOT = dirname(dirname(dirname(import.meta.path)));
+/** Tag of the shared secret check that new repos pin (docs/secrets.md). */
+const SECRETS_REF = "secrets-v1";
+
+const LEFTHOOK_YML = `# Secret check shared by all repos: https://github.com/Xbuka/quilombo/blob/main/docs/secrets.md
+assert_lefthook_installed: true
+
+remotes:
+  - git_url: https://github.com/Xbuka/quilombo
+    ref: ${SECRETS_REF}
+
+# Declared here, not in the remote, so a missing download blocks instead of passing.
+pre-commit:
+  scripts:
+    "secret-scan.sh":
+      runner: sh
+
+secret-scan:
+  scripts:
+    "secret-scan.sh":
+      runner: sh
+`;
+
 const q = (value: string): string => JSON.stringify(value);
 
 function contracts(o: BootstrapOptions): Record<string, string> {
@@ -220,6 +242,7 @@ export function renderSkeleton(o: BootstrapOptions): Record<string, string> {
 ${o.mode === "legacy" ? "3. `docs/legacy_sot.yaml`\n" : ""}
 ## Commands
 ${greenfield ? "- Tests: `mise run test`\n" : ""}- Contracts: \`mise run validate-adlc\` (needs a \`quilombo\` checkout next to this repo)
+- Setup after clone: \`mise install\` (also installs the secret-scan Git hook)
 - Secret scan: \`mise run secret-scan\`
 
 ## Conventions
@@ -229,15 +252,21 @@ ${greenfield ? "- Tests: `mise run test`\n" : ""}- Contracts: \`mise run validat
     "mise.toml": `[tools]
 bun = "1.5.0"
 gitleaks = "8.28.0"
+lefthook = "2.3.3"
+
+# \`mise install\` after cloning also installs the Git hooks.
+[hooks]
+postinstall = "lefthook install"
 
 ${tasks}[tasks.validate-adlc]
 run = "bun ../quilombo/scripts/validate_adlc.ts ."
 
 [tasks.secret-scan]
-run = "gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact"
+run = "lefthook run secret-scan"
 `,
     ".gitignore": ".storage/\nnode_modules/\n.env\n.env.*\n.DS_Store\n",
     ".gitleaks.toml": readFileSync(join(QUILOMBO_ROOT, ".gitleaks.toml"), "utf8"),
+    "lefthook.yml": LEFTHOOK_YML,
   };
   if (greenfield) {
     files["src/server.ts"] = SERVER_TS.replace("SERVICE_NAME", o.name);

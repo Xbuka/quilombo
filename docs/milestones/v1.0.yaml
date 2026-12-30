@@ -12,6 +12,7 @@ depends_on:
 in_scope:
   - OpenTofu for the OCI buckets and the Mac and CI identities, applied by the owner
   - PR Artifacts that need no judgement published by CI
+  - One shared secret check, run before each commit and in CI
 out_of_scope:
   - The Mac upload job, the hosted medallion workflow and any key or secret
 exit_criteria:
@@ -34,6 +35,7 @@ nfr_tradeoffs:
 specs:
   - QUI-S-015
   - QUI-S-016
+  - QUI-S-018
 status: planned
 related:
   - docs/intent.md

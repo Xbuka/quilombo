@@ -57,14 +57,26 @@ tags = ["infra", "port"]
     '''^\d+\.\d+\.\d+\.\d+:''',
   ]
 
-[allowlist]
-description = "Lockfiles, vendored dependencies, build outputs, and non-secret hash fields"
+[[allowlists]]
+description = "Lockfiles, vendored dependencies, build outputs, caches, and non-secret hash fields"
 regexTarget = "match"
 regexes = [
-  '''"[a-z0-9_]*(token_hash|sha256|blake3|digest)"\s*:''',
+  '''"?[a-z0-9_]*(token_hash|sha256|blake3|digest)"\s*:''',
   '''\b[A-Z0-9_]*_KEY_DIM\b''',
 ]
 paths = [
   '''(^|/)(Cargo\.lock|uv\.lock|mix\.lock|bun\.lockb?|package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$''',
-  '''(^|/)(node_modules|_build|target|\.venv|deps)/''',
+  '''(^|/)(node_modules|_build|target|deps|\.venv|\.storage|__pycache__|\.pytest_cache|\.ruff_cache)/''',
+]
+
+[[allowlists]]
+description = "Two synthetic tokens in chapeleira's secret-blocking unit test"
+condition = "AND"
+paths = [
+  '''^crates/hkit-core/src/lib\.rs$''',
+]
+regexTarget = "secret"
+regexes = [
+  '''^sk-abc1234567890def$''',
+  '''^ghp_1234567890abcdef$''',
 ]
