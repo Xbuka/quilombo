@@ -24,3 +24,5 @@ jobs:
     with:
       head_branch: ${{ github.event.workflow_run.head_branch }}
       head_sha: ${{ github.event.workflow_run.head_sha }}
+    # The key is read from this repository's `agent-pr` environment.
+    secrets: inherit
