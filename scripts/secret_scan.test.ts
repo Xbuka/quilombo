@@ -65,6 +65,12 @@ describe.skipIf(!gitleaks && !process.env.CI)("secret-scan.sh", () => {
     expect(scan("tree", dir)).not.toBe(0);
   });
 
+  test("allows a sha256 digest and still blocks the same value under a key name", () => {
+    const digest = "3f9a1c7e5b2d8046".repeat(4);
+    expect(scan("tree", repo({ "m.json": `{\n  "tiktoken_model_sha256": "${digest}",\n  "n": 1\n}\n` }))).toBe(0);
+    expect(scan("tree", repo({ "m.json": `{ "api_${"key"}": "${digest}" }\n` }))).not.toBe(0);
+  });
+
   test("rejects an unknown mode", () => {
     expect(scan("nope", repo({}))).not.toBe(0);
   });
