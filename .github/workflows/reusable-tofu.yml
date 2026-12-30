@@ -1,0 +1,182 @@
+name: reusable-tofu
+
+# The one OpenTofu flow for cloud stacks: validate and plan on pull requests, apply on
+# merge to main, refusing deletions. Stacks differ only in their directory and in how
+# they authenticate. `<directory>/access` holds CI's own IAM and is owner-applied.
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: Stack name, used for job names and the apply lock
+        required: true
+        type: string
+      cloud:
+        description: "Authentication: gcp or oci"
+        required: true
+        type: string
+      directory:
+        required: true
+        type: string
+      environment:
+        description: GitHub environment of the apply job, limited to main
+        required: true
+        type: string
+      enabled:
+        description: Turns plan and apply on. Validation always runs.
+        required: true
+        type: boolean
+      plan_account:
+        description: GCP service account name for plan
+        required: false
+        type: string
+      apply_account:
+        description: GCP service account name for apply
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: tofu-${{ inputs.name }}-validate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup mise
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          install_args: opentofu@1.10.10
+      - name: Format and validate
+        env:
+          DIR: ${{ inputs.directory }}
+        run: |
+          tofu() { mise x opentofu@1.10.10 -- tofu "$@"; }
+          tofu fmt -check -recursive "$DIR"
+          for stack in "$DIR" "$DIR/access"; do
+            tofu -chdir="$stack" init -backend=false
+            tofu -chdir="$stack" validate
+          done
+
+  plan:
+    name: tofu-${{ inputs.name }}-plan
+    if: github.event_name == 'pull_request' && inputs.enabled && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup mise
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          install_args: opentofu@1.10.10
+      - name: Authenticate to Google Cloud (keyless)
+        if: inputs.cloud == 'gcp'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/${{ secrets.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-tofu/providers/quilombo
+          service_account: ${{ inputs.plan_account }}@${{ secrets.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+      - name: Authenticate to OCI (session token)
+        if: inputs.cloud == 'oci'
+        env:
+          OCI_IDENTITY_DOMAIN_URL: ${{ secrets.OCI_IDENTITY_DOMAIN_URL }}
+          OCI_CI_CLIENT: ${{ secrets.OCI_CI_CLIENT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+        run: bash infra/oci/ci_login.sh
+      - name: Plan
+        env:
+          DIR: ${{ inputs.directory }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.TOFU_STATE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.TOFU_STATE_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL_S3: ${{ secrets.TOFU_STATE_S3_ENDPOINT }}
+          # Provider inputs. A stack ignores the variables it does not declare.
+          TF_VAR_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          TF_VAR_project_number: ${{ secrets.GCP_PROJECT_NUMBER }}
+          TF_VAR_billing_account_id: ${{ secrets.GCP_BILLING_ACCOUNT_ID }}
+          TF_VAR_budget_id: ${{ secrets.GCP_BUDGET_ID }}
+          TF_VAR_auth: SecurityToken
+          TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
+          TF_VAR_namespace: ${{ secrets.OCI_NAMESPACE }}
+        run: |
+          set -o pipefail
+          tofu() { mise x opentofu@1.10.10 -- tofu -chdir="$DIR" "$@"; }
+          redact() { sed -uE 's/ocid1\.[A-Za-z0-9._-]+/ocid1.REDACTED/g'; }
+          # Publishes the counts only, so a reviewer can read the result on the check.
+          summary() { grep -E '^(Plan:|No changes\.)' "$RUNNER_TEMP/plan.txt" | sed 's/^/::notice title=tofu plan::/' || true; }
+          tofu init -input=false -lockfile=readonly
+          tofu plan -input=false -no-color -lock=false 2>&1 | redact | tee "$RUNNER_TEMP/plan.txt"
+          summary
+
+  apply:
+    name: tofu-${{ inputs.name }}-apply
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.enabled
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: tofu-${{ inputs.name }}-apply
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup mise
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          install_args: opentofu@1.10.10
+      - name: Authenticate to Google Cloud (keyless)
+        if: inputs.cloud == 'gcp'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/${{ secrets.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-tofu/providers/quilombo
+          service_account: ${{ inputs.apply_account }}@${{ secrets.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+      - name: Authenticate to OCI (session token)
+        if: inputs.cloud == 'oci'
+        env:
+          OCI_IDENTITY_DOMAIN_URL: ${{ secrets.OCI_IDENTITY_DOMAIN_URL }}
+          OCI_CI_CLIENT: ${{ secrets.OCI_CI_CLIENT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+        run: bash infra/oci/ci_login.sh
+      - name: Plan, refuse deletions, apply
+        env:
+          DIR: ${{ inputs.directory }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.TOFU_STATE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.TOFU_STATE_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL_S3: ${{ secrets.TOFU_STATE_S3_ENDPOINT }}
+          # Provider inputs. A stack ignores the variables it does not declare.
+          TF_VAR_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          TF_VAR_project_number: ${{ secrets.GCP_PROJECT_NUMBER }}
+          TF_VAR_billing_account_id: ${{ secrets.GCP_BILLING_ACCOUNT_ID }}
+          TF_VAR_budget_id: ${{ secrets.GCP_BUDGET_ID }}
+          TF_VAR_auth: SecurityToken
+          TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
+          TF_VAR_namespace: ${{ secrets.OCI_NAMESPACE }}
+        run: |
+          set -o pipefail
+          tofu() { mise x opentofu@1.10.10 -- tofu -chdir="$DIR" "$@"; }
+          redact() { sed -uE 's/ocid1\.[A-Za-z0-9._-]+/ocid1.REDACTED/g'; }
+          # Publishes the counts only, so a reviewer can read the result on the check.
+          summary() { grep -E '^(Plan:|No changes\.)' "$RUNNER_TEMP/plan.txt" | sed 's/^/::notice title=tofu plan::/' || true; }
+          tofu init -input=false -lockfile=readonly
+          tofu plan -input=false -no-color -out=tfplan 2>&1 | redact | tee "$RUNNER_TEMP/plan.txt"
+          summary
+          deletions="$(tofu show -json tfplan | jq '[.resource_changes[]? | select(.change.actions | index("delete"))] | length')"
+          if [ "$deletions" != "0" ]; then
+            echo "Plan deletes or replaces $deletions resource(s); apply it by hand."
+            exit 1
+          fi
+          tofu apply -input=false -no-color tfplan 2>&1 | redact

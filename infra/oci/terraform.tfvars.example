@@ -1,0 +1,3 @@
+# Only for a local plan. Copy to terraform.tfvars (ignored by Git). Never commit real values.
+compartment_ocid = "<compartment-ocid>"
+namespace        = "<object-storage-namespace>"

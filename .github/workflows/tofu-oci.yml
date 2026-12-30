@@ -1,0 +1,35 @@
+name: opentofu-oci
+
+# OCI stack (infra/oci/access is owner-only). Flow: reusable-tofu.yml. Plan and apply stay off until the variable
+# TOFU_OCI_ENABLED is true.
+on:
+  pull_request:
+    paths:
+      - "infra/oci/**"
+      - ".github/workflows/tofu-oci.yml"
+      - ".github/workflows/reusable-tofu.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "infra/oci/*.tf"
+      - "infra/oci/.terraform.lock.hcl"
+      - "infra/oci/ci_login.sh"
+
+permissions:
+  contents: read
+
+jobs:
+  tofu:
+    name: tofu-oci
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/reusable-tofu.yml
+    with:
+      name: oci
+      cloud: oci
+      directory: infra/oci
+      environment: oci
+      enabled: ${{ vars.TOFU_OCI_ENABLED == 'true' }}
+    secrets: inherit
