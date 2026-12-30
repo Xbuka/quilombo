@@ -246,7 +246,9 @@ run = "gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner -
 WORKDIR /app
 COPY src ./src
 USER bun
-ENV PORT=8080
+ARG APP_VERSION=0.0.0
+ARG APP_REVISION=unknown
+ENV PORT=8080 APP_VERSION=$APP_VERSION APP_REVISION=$APP_REVISION
 EXPOSE 8080
 CMD ["bun", "src/server.ts"]
 `;

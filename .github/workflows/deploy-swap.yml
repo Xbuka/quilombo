@@ -1,0 +1,28 @@
+name: deploy-swap
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/deploy-swap.yml"
+      - ".github/workflows/reusable-deploy.yml"
+      - "scripts/deploy/**"
+      - "scripts/deploy_rehearsal.ts"
+      - "scripts/bootstrap/**"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/deploy/**"
+      - "scripts/bootstrap/**"
+      - ".github/workflows/reusable-deploy.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/reusable-deploy.yml
+    with:
+      publish: ${{ github.event_name == 'push' }}

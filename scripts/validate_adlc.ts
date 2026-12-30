@@ -18,6 +18,10 @@ interface SchemaObject {
   enum?: JsonValue[];
   pattern?: string;
   not?: SchemaObject;
+  allOf?: SchemaObject[];
+  if?: SchemaObject;
+  then?: SchemaObject;
+  exclusiveMaximum?: number;
   minLength?: number;
   minItems?: number;
   uniqueItems?: boolean;
@@ -47,6 +51,7 @@ export function loadSchemaRegistry(schemaDir: string): SchemaRegistry {
     "milestone.schema.json",
     "spec.schema.json",
     "task.schema.json",
+    "deploy_smoke_receipt.schema.json",
   ]) {
     const raw = readFileSync(join(schemaDir, file), "utf8");
     const parsed = JSON.parse(raw) as SchemaObject;
@@ -133,9 +138,23 @@ function validateNode(
     if (schema.minimum !== undefined && value < schema.minimum) {
       issues.push({ file, path, message: `number ${value} < minimum ${schema.minimum}` });
     }
+    if (schema.exclusiveMaximum !== undefined && value >= schema.exclusiveMaximum) {
+      issues.push({ file, path, message: `number ${value} >= exclusiveMaximum ${schema.exclusiveMaximum}` });
+    }
     if (schema.maximum !== undefined && value > schema.maximum) {
       issues.push({ file, path, message: `number ${value} > maximum ${schema.maximum}` });
     }
+  }
+
+  for (const branch of schema.allOf ?? []) {
+    validateNode(value, branch, rootDoc, registry, path, issues, file);
+  }
+
+  // `if` subschemas in these contracts only constrain properties, so they are probed without a type.
+  if (schema.if !== undefined && schema.then !== undefined) {
+    const probe: ValidationIssue[] = [];
+    validateNode(value, schema.if, rootDoc, registry, path, probe, file);
+    if (probe.length === 0) validateNode(value, schema.then, rootDoc, registry, path, issues, file);
   }
 
   if (schema.not !== undefined) {
@@ -190,7 +209,7 @@ function validateNode(
 
 export function validateDocument(
   value: unknown,
-  schemaName: "milestone.schema.json" | "spec.schema.json" | "task.schema.json" | "glossary.schema.json",
+  schemaName: "milestone.schema.json" | "spec.schema.json" | "task.schema.json" | "glossary.schema.json" | "deploy_smoke_receipt.schema.json",
   registry: SchemaRegistry,
   file = "<memory>",
 ): ValidationIssue[] {
