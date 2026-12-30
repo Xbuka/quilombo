@@ -40,7 +40,7 @@ on:
         description: Pinned Xbuka/tempo SHA or tag
         type: string
         required: false
-        default: "f3b363f87159d05d23e3ccf01ea580e960b09893"
+        default: "492b4b457e25d8ada9a72d6bcd0140163d2f1da5"
       quilombo_ref:
         description: Pinned Xbuka/quilombo SHA of the artifact publisher
         type: string
