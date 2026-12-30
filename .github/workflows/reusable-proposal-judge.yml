@@ -261,7 +261,7 @@ jobs:
   artifact:
     name: artifact
     needs: [collect, judge, report]
-    if: ${{ !cancelled() && needs.judge.outputs.verdict != '' }}
+    if: ${{ !cancelled() && needs.report.result == 'success' && needs.judge.outputs.verdict != '' }}
     continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -269,7 +269,6 @@ jobs:
       contents: read
       pull-requests: write
     env:
-      GH_TOKEN: ${{ github.token }}
       PR: ${{ needs.collect.outputs.pr }}
     steps:
       - name: Checkout the artifact publisher
@@ -288,4 +287,6 @@ jobs:
           install_args: bun gitleaks@8.28.0
 
       - name: Copy the verdict into the Review artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bun scripts/pr_artifacts_auto.ts --repo "$GITHUB_REPOSITORY" --pr "$PR" --repo-dir . --review-only
