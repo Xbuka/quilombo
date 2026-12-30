@@ -1,0 +1,26 @@
+schema_version: task/1
+id: QUI-T-018-03
+spec: QUI-S-018
+milestone: QUI-M-V1.0
+repo: quilombo
+title: Protect the shared secret check tags
+objective: Declare a tag ruleset so that a published secrets-v tag cannot be moved or deleted.
+executor_hint: claude
+acs:
+  - AC-3
+anchors:
+  - path: infra/github/rulesets.tf
+    symbol: github_repository_ruleset.secrets_tags
+    kind: config_key
+touch:
+  - infra/github/rulesets.tf
+  - infra/github/README.md
+  - docs/secrets.md
+  - docs/specs/QUI-S-018-shared-secret-hook.yaml
+  - docs/tasks/QUI-T-018-03.yaml
+tests_frozen: []
+verify_commands:
+  - mise run validate-adlc
+done_when: The plan adds only the ruleset and the ruleset is active on quilombo after the apply.
+max_diff_lines: 80
+updated: "2026-12-30"

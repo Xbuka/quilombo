@@ -47,3 +47,27 @@ resource "github_repository_ruleset" "main" {
     }
   }
 }
+
+# Every repository pins a `secrets-v*` tag of quilombo in its lefthook.yml, so a
+# published tag must never move or disappear. New versions get a new tag.
+resource "github_repository_ruleset" "secrets_tags" {
+  name        = "protect-secrets-tags"
+  repository  = github_repository.boiuna["quilombo"].name
+  target      = "tag"
+  enforcement = "active"
+
+  conditions {
+    ref_name {
+      include = ["refs/tags/secrets-v*"]
+      exclude = []
+    }
+  }
+
+  # No bypass actors: changing this takes a reviewed change to this file.
+  rules {
+    creation         = false
+    update           = true
+    deletion         = true
+    non_fast_forward = true
+  }
+}

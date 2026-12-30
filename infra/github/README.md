@@ -1,7 +1,7 @@
 # GitHub Org-as-Code (`Xbuka` / Boiuna)
 
 Declarative OpenTofu configuration managing all eight public Boiuna repositories,
-`main` branch rulesets, Plane 2 lease/executor labels, fork pull request workflow
+`main` branch rulesets, the `secrets-v*` tag ruleset, Plane 2 lease/executor labels, fork pull request workflow
 approval, who may open pull requests, and secret scanning with push protection.
 
 > **Owner-only boundary:** `tofu apply` requires org admin credentials and explicit owner
