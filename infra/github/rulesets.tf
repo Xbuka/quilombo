@@ -33,8 +33,10 @@ resource "github_repository_ruleset" "main" {
     required_linear_history = true
 
     pull_request {
-      dismiss_stale_reviews_on_push     = true
-      require_code_owner_review         = true
+      dismiss_stale_reviews_on_push = true
+      # Code repos merge on green checks: pr-artifacts carries the review and asks for the
+      # owner itself. Repos without that check keep the code owner review.
+      require_code_owner_review         = !contains(each.value.required_checks, "pr-artifacts")
       required_approving_review_count   = 0
       required_review_thread_resolution = true
     }

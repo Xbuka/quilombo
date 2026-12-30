@@ -9,7 +9,7 @@ OpenTofu for the OCI side of the encrypted off-host backup, in two stacks:
 
 IAM stays with the owner because whoever writes OCI policies can grant themselves
 anything in their scope. The flow is the one of `infra/gcp` (`reusable-tofu.yml`):
-validate on pull requests (no plan for OCI, see Access), apply on merge, deletions refused. Nothing runs until the
+validate on pull requests (no plan for OCI, see Access), apply on merge, deletions wait for the owner. Nothing runs until the
 `enabled` input of `tofu-oci.yml` is `true`, which it is.
 
 ## Access
@@ -26,7 +26,7 @@ long-lived cloud keys in GitHub, which `ADR-011` wanted to avoid (`LAG-ADR-013`)
 
 **No plan on pull requests for this stack.** A pull request job cannot reach the
 secrets of an environment limited to `main`. Pull requests validate; the apply job
-plans, refuses deletions and applies.
+plans and applies; a plan that deletes waits for approval.
 
 **What `apply` could do if a bad change were merged:** make a bucket public, move it to
 another compartment it has rights on, or change its settings. It has no permission to

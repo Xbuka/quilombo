@@ -98,7 +98,8 @@ tofu apply
 
 - **CI flow:** `tofu.yml` calls `reusable-tofu.yml`: plan on pull requests, and apply on
   merge to `main` only while the repository variable `TOFU_APPLY_ENABLED` is `true`. A plan
-  that deletes or replaces anything is refused and has to be applied by hand.
+  that deletes or replaces anything waits for the owner's approval in the `destroy-approval`
+  environment (Actions run, "Review deployments").
 - **Supply-chain hardening:** all external GitHub Actions across `Xbuka/quilombo` are pinned to full commit SHAs (Node 24 runtimes), and org-wide **Immutable Releases** (`enforced_repositories: all`) lock every published SemVer tag and release asset using the draft → upload → publish flow in `scripts/milestone_release.ts`.
 - `prevent_destroy = true` protects every repository from accidental deletion.
 - Public repos retain free GitHub-hosted Actions minutes and rulesets on the Free plan.
