@@ -1,8 +1,9 @@
 name: reusable-tofu
 
-# The one OpenTofu flow for cloud stacks: validate and plan on pull requests, apply on
+# The one OpenTofu flow for every stack: validate and plan on pull requests, apply on
 # merge to main, refusing deletions. Stacks differ only in their directory and in how
-# they authenticate. `<directory>/access` holds CI's own IAM and is owner-applied.
+# they authenticate. `<directory>/access`, where present, holds CI's own IAM and is
+# owner-applied.
 on:
   workflow_call:
     inputs:
@@ -11,7 +12,7 @@ on:
         required: true
         type: string
       cloud:
-        description: "Authentication: gcp or oci"
+        description: "Authentication: gcp, oci or github"
         required: true
         type: string
       directory:
@@ -25,6 +26,11 @@ on:
         description: Turns plan and apply on. Validation always runs.
         required: true
         type: boolean
+      apply:
+        description: Lets a merge apply. Plan still runs when false.
+        required: false
+        type: boolean
+        default: true
       plan_account:
         description: GCP service account name for plan
         required: false
@@ -59,13 +65,14 @@ jobs:
           tofu() { mise x opentofu@1.10.10 -- tofu "$@"; }
           tofu fmt -check -recursive "$DIR"
           for stack in "$DIR" "$DIR/access"; do
+            [ -d "$stack" ] || continue
             tofu -chdir="$stack" init -backend=false
             tofu -chdir="$stack" validate
           done
 
   plan:
     name: tofu-${{ inputs.name }}-plan
-    if: github.event_name == 'pull_request' && inputs.enabled && github.event.pull_request.head.repo.full_name == github.repository
+    if: inputs.enabled && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -93,6 +100,14 @@ jobs:
           OCI_CI_CLIENT: ${{ secrets.OCI_CI_CLIENT }}
           OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
         run: bash infra/oci/ci_login.sh
+      - name: Mint ephemeral GitHub App token
+        id: app-token
+        if: inputs.cloud == 'github' && (vars.TOFU_APP_CLIENT_ID != '' || vars.TOFU_APP_ID != '')
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.TOFU_APP_CLIENT_ID || vars.TOFU_APP_ID }}
+          private-key: ${{ secrets.TOFU_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
       - name: Plan
         env:
           DIR: ${{ inputs.directory }}
@@ -107,6 +122,9 @@ jobs:
           TF_VAR_auth: SecurityToken
           TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
           TF_VAR_namespace: ${{ secrets.OCI_NAMESPACE }}
+          # The github stack: one token for the github and the restapi providers.
+          GITHUB_TOKEN: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
+          REST_API_BEARER: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
         run: |
           set -o pipefail
           tofu() { mise x opentofu@1.10.10 -- tofu -chdir="$DIR" "$@"; }
@@ -119,7 +137,7 @@ jobs:
 
   apply:
     name: tofu-${{ inputs.name }}-apply
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.enabled
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.enabled && inputs.apply
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: ${{ inputs.environment }}
@@ -151,6 +169,14 @@ jobs:
           OCI_CI_CLIENT: ${{ secrets.OCI_CI_CLIENT }}
           OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
         run: bash infra/oci/ci_login.sh
+      - name: Mint ephemeral GitHub App token
+        id: app-token
+        if: inputs.cloud == 'github' && (vars.TOFU_APP_CLIENT_ID != '' || vars.TOFU_APP_ID != '')
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.TOFU_APP_CLIENT_ID || vars.TOFU_APP_ID }}
+          private-key: ${{ secrets.TOFU_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
       - name: Plan, refuse deletions, apply
         env:
           DIR: ${{ inputs.directory }}
@@ -165,6 +191,9 @@ jobs:
           TF_VAR_auth: SecurityToken
           TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
           TF_VAR_namespace: ${{ secrets.OCI_NAMESPACE }}
+          # The github stack: one token for the github and the restapi providers.
+          GITHUB_TOKEN: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
+          REST_API_BEARER: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
         run: |
           set -o pipefail
           tofu() { mise x opentofu@1.10.10 -- tofu -chdir="$DIR" "$@"; }
