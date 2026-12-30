@@ -35,6 +35,7 @@ export interface Gate {
 export interface Comment {
   body: string | null;
   user?: { login?: string } | null;
+  performed_via_github_app?: unknown;
 }
 export interface Artifact {
   name: string;
@@ -92,6 +93,8 @@ export async function trustedReviews<T extends Comment>(
   for (const c of comments.filter((c) => reviewedHead(head, [c]))) {
     const login = c.user?.login ?? "";
     if (author && login === author) continue;
+    // Agents hold the owner's account: what an app posted in an owner's name is not their review.
+    if (OWNERS.includes(login) && c.performed_via_github_app) continue;
     if (TRUSTED_BOTS.has(login)) trusted.push(c);
     else if (/^[\w-]+$/.test(login)) {
       if (!known.has(login)) known.set(login, await canPush(login));
