@@ -32,3 +32,24 @@ resource "github_repository_environment_deployment_policy" "destroy_approval_mai
   environment    = github_repository_environment.destroy_approval.environment
   branch_pattern = "main"
 }
+
+# The github stack's credentials are secrets of this environment, open to main only.
+resource "github_repository_environment" "github_org" {
+  repository  = github_repository.boiuna["quilombo"].name
+  environment = "github-org"
+
+  deployment_branch_policy {
+    protected_branches     = false
+    custom_branch_policies = true
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "github_repository_environment_deployment_policy" "github_org_main" {
+  repository     = github_repository.boiuna["quilombo"].name
+  environment    = github_repository_environment.github_org.environment
+  branch_pattern = "main"
+}

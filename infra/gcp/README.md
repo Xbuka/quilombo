@@ -53,10 +53,10 @@ gcloud projects get-iam-policy "$P" --flatten='bindings[].members' \
 gcloud billing budgets list --billing-account "$B"
 ```
 
-## Plan on pull requests, apply on merge
+## Validate on pull requests, apply on merge
 
 `.github/workflows/tofu-gcp.yml` (flow in `reusable-tofu.yml`, shared with `infra/oci`) uses two keyless accounts, declared in `access/`:
-`ec2-test-plan` (read-only, pull requests) and `ec2-test-apply` (pushes to `main` of this
+`ec2-test-plan` (read-only) and `ec2-test-apply` (pushes to `main` of this
 workflow only). If the plan deletes or replaces anything, the apply waits for the owner in the `destroy-approval` environment.
 
 **CI cannot apply these; run them by hand:** budget changes, the Workload Identity pool
@@ -80,6 +80,5 @@ and provider, any project role other than `roles/run.developer`, and `access/` i
   change the two CI accounts, or change billing.
 - It can enable or disable APIs in the shared project and manage the two test accounts,
   including who may use them. Review changes to `infra/gcp/` as permission changes.
-- A pull request from a branch of this repository can edit the workflow and use the plan
-  account and the state credentials. The state key pair covers the whole bucket, the
-  `github-org` state included; this is already true of `tofu.yml`.
+- The state key pair covers the whole bucket, the `github-org` state included, so it is a
+  secret of the stack environments only.

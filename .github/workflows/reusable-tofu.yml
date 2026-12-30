@@ -1,8 +1,9 @@
 name: reusable-tofu
 
-# The one OpenTofu flow for every stack: validate and plan on pull requests, apply on
-# merge to main. A plan that deletes or replaces waits for the owner's approval. OCI has no plan on pull requests: its keys live
-# in environments limited to main. Stacks differ only in their directory and in how
+# The one OpenTofu flow for every stack: validate on pull requests, apply on merge to
+# main. A plan that deletes or replaces waits for the owner's approval. Credentials are
+# only used by jobs that run from main, in the stack's environment; a manual run from
+# main gives a plan without applying. Stacks differ only in their directory and in how
 # they authenticate. `<directory>/access`, where present, holds CI's own IAM and is
 # owner-applied.
 on:
@@ -78,9 +79,10 @@ jobs:
 
   plan:
     name: plan
-    if: inputs.enabled && inputs.cloud != 'oci' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    if: inputs.enabled && inputs.cloud != 'oci' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: ${{ inputs.environment }}
     permissions:
       contents: read
       id-token: write
