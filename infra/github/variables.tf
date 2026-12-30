@@ -20,49 +20,49 @@ variable "repos" {
       description     = "Boiuna Platform Brain (Lago das Verdades): canonical Intent, Vision, Lore, BDD glossary, ADRs, schemas, and cross-repo ADLC contracts."
       topics          = ["boiuna", "platform-brain", "adlc", "specs", "glossary"]
       visibility      = "public"
-      required_checks = ["adlc-check", "schema-check", "secret-scan"]
+      required_checks = ["adlc-check", "schema-check", "secret-scan", "pr-artifacts"]
       seed_license    = false
     }
     quilombo = {
       description     = "Boiuna platform foundation: OpenTofu org-as-code, reusable CI/CD, canonical vision and ADLC schemas."
       topics          = ["boiuna", "platform", "opentofu", "adlc", "ci-cd"]
       visibility      = "public"
-      required_checks = ["adlc-check", "secret-scan"]
+      required_checks = ["adlc-check", "secret-scan", "pr-artifacts"]
       seed_license    = false
     }
     chapeleira = {
       description     = "Boiuna deterministic engineering floor: capi, viny, caimana, indio, and thin host adapters."
       topics          = ["boiuna", "rust", "guardrails", "verify", "adlc"]
       visibility      = "public"
-      required_checks = ["lint", "test", "secret-scan"]
+      required_checks = ["lint", "test", "secret-scan", "pr-artifacts"]
       seed_license    = false
     }
     escarlate = {
       description     = "Boiuna Agent Control Plane (ACP) and minimal open-closed agent runtime in Elixir/OTP."
       topics          = ["boiuna", "elixir", "otp", "acp", "agents"]
       visibility      = "public"
-      required_checks = ["check-all", "secret-scan"]
+      required_checks = ["check-all", "secret-scan", "pr-artifacts"]
       seed_license    = false
     }
     tempo = {
       description     = "Boiuna data, evals, and intelligence layer (sole Python repo): mefisto, saci, palavras."
       topics          = ["boiuna", "python", "duckdb", "medallion", "evals"]
       visibility      = "public"
-      required_checks = ["check", "secret-scan"]
+      required_checks = ["check", "secret-scan", "pr-artifacts"]
       seed_license    = false
     }
     capoeira = {
       description     = "Boiuna local inference engine in Rust + Metal/CUDA (OpenAI-compatible HTTP/SSE)."
       topics          = ["boiuna", "rust", "metal", "cuda", "inference"]
       visibility      = "public"
-      required_checks = ["rust-linux", "adlc-check", "secret-scan"]
+      required_checks = ["rust-linux", "adlc-check", "secret-scan", "pr-artifacts"]
       seed_license    = false
     }
     paje = {
       description     = "Boiuna neutral benchmark arena and paired autoresearch runner (Bun/TS + mise, zero Python)."
       topics          = ["boiuna", "benchmark", "autoresearch", "bun", "typescript"]
       visibility      = "public"
-      required_checks = ["adlc-and-test", "secret-scan"]
+      required_checks = ["adlc-and-test", "secret-scan", "pr-artifacts"]
       seed_license    = false
     }
     ".github" = {

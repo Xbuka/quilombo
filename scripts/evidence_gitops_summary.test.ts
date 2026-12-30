@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { summarizeEvidenceGitOps } from "./evidence_gitops_summary";
+import { decisionsFrom } from "./pr_artifacts_auto";
 
 const REPO_ROOT = join(import.meta.dir, "..");
 
@@ -24,6 +25,8 @@ describe("evidence_gitops_summary", () => {
     expect(res.auto_merge_eligible).toBe(true);
     expect(res.labels).toEqual(["gitops:evidence", "auto-merge-eligible"]);
     expect(res.markdown).toContain("dry-run (0 PRs opened)");
+    // pr-artifacts copies this section into the Decisions artifact.
+    expect(decisionsFrom(res.markdown)).toContain("Evidence GitOps workflow");
   });
 
   test("forces needs-human-review on 3-sigma breach or non-zero warnings", () => {
