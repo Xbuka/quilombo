@@ -1,13 +1,17 @@
 name: pr-artifacts-publish
 
-# Publishes the PR Artifacts that need no judgement, then refreshes the pr-artifacts status.
+# Publishes the PR Artifacts that need no judgement, then sets the pr-artifacts status (its only
+# writer). The scripts come from the default branch, never from the PR being judged; this file
+# itself comes from the PR on pull_request events, which is why workflow changes wait for the owner.
 # Same-repository branches only: a fork gets no write token and is skipped.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
+  pull_request_review:
+    types: [submitted, dismissed]
   issue_comment:
-    types: [created, edited]
+    types: [created, edited, deleted]
   workflow_dispatch:
     inputs:
       pr:
@@ -30,8 +34,11 @@ jobs:
   publish:
     name: pr-artifacts-publish
     if: >-
-      (github.event_name != 'issue_comment' || (github.event.issue.pull_request && contains(github.event.comment.body, 'Reviewed SHA'))) &&
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      (github.event_name != 'issue_comment' || (github.event.issue.pull_request &&
+      (github.event.action != 'created' || contains(github.event.comment.body, 'Reviewed SHA') ||
+      contains(github.event.comment.body, '<!-- auto-review -->')))) &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event_name != 'pull_request_review' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -47,6 +54,7 @@ jobs:
         if: steps.head.outputs.same_repo == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - name: Checkout the PR head as data
         if: steps.head.outputs.same_repo == 'true'

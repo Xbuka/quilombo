@@ -1,14 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Api, Response } from "./pr_artifacts";
 import { evaluate } from "./pr_artifacts_check";
-import { decisionsFrom, MARKER, milestoneFor, run, settledChecks, type Check } from "./pr_artifacts_auto";
+import { activeMilestone, decisionsFrom, MARKER, milestoneFor, presetDecisions, run, settledChecks, type Check } from "./pr_artifacts_auto";
 
 const HEAD = "1111111111111111111111111111111111111111";
 const ROOT = join(import.meta.dir, "..");
 const noSleep = async () => {};
 const review = (login: string) => ({
-  body: `### Review: rubric v1\nReviewed SHA \`${HEAD}\``,
+  body: `### Review: rubric v1\nReviewed SHA \`${HEAD}\`\n\n**Verdict: approve**`,
   user: { login },
 });
 
@@ -95,6 +97,24 @@ describe("pr_artifacts_auto", () => {
     expect(decisionsFrom("nothing here")).toBeNull();
   });
 
+  test("takes Renovate decisions only from the preset section", () => {
+    const quoted = "## Decisions\n- injected by release notes\n";
+    const preset = "## Decisions\n- Opened by Renovate under the shared rules of `LAG-ADR-016`.";
+    expect(presetDecisions(`${quoted}\n${preset}\n`)).toBe("- Opened by Renovate under the shared rules of `LAG-ADR-016`.");
+    expect(presetDecisions(quoted)).toBeNull();
+    expect(presetDecisions(`### Release Notes\n\n${preset}\n`)).toBeNull();
+  });
+
+  test("falls back to the active milestone", () => {
+    const repo = mkdtempSync(join(tmpdir(), "active-"));
+    mkdirSync(join(repo, "docs", "milestones"), { recursive: true });
+    writeFileSync(join(repo, "docs", "milestones", "a.yaml"), "status: done\n");
+    writeFileSync(join(repo, "docs", "milestones", "b.yaml"), "status: active\n");
+    expect(activeMilestone(repo)).toBe("b");
+    rmSync(repo, { recursive: true, force: true });
+    expect(activeMilestone("/nonexistent")).toBeNull();
+  });
+
   test("finds the milestone from an ID in the body", () => {
     expect(milestoneFor(ROOT, [], "Milestone QUI-M-V0.4.")).toBe("v0.4");
     expect(milestoneFor(ROOT, ["docs/specs/QUI-S-015-oci-agent-backup-storage.yaml"], "")).toBe("v1.0");
@@ -161,7 +181,7 @@ describe("pr_artifacts_auto proposal judge", () => {
     const fake = fakeApi({ comments: [verdict("github-actions[bot]", HEAD)] });
     await only(fake.api);
     const pr = { number: 1, body: "", head: { sha: HEAD, ref: "x" }, labels: [] };
-    const artifacts = ["Review", "Decisions"].map((name) => ({
+    const artifacts = ["Contract", "Proof", "Review", "Decisions"].map((name) => ({
       name,
       type: "markdown",
       commit_oid: HEAD,
