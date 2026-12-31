@@ -8,7 +8,13 @@ const workflow = Bun.YAML.parse(text) as {
   on: Record<string, unknown>;
   jobs: Record<string, { if: string; steps: { uses?: string; run?: string }[] }>;
 };
-const job = workflow.jobs.medallion!;
+const job = workflow.jobs.medallion ?? { if: "", steps: [] };
+const script = job.steps.map((s) => s.run ?? "").join("\n");
+
+test("has the medallion job", () => {
+  expect(workflow.jobs.medallion).toBeDefined();
+  expect(job.steps.length).toBeGreaterThan(0);
+});
 
 test("runs only on schedule and dispatch", () => {
   expect(Object.keys(workflow.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
@@ -23,18 +29,15 @@ test("is gated to main and off until turned on", () => {
 
 test("publishes aggregate counts and no file", () => {
   expect(job.steps.filter((s) => /upload-artifact|actions\/cache/.test(s.uses ?? ""))).toEqual([]);
-  const run = job.steps.map((s) => s.run ?? "").join("\n");
-  expect(run).toContain('keys = ("conservation_ok", "ingested", "silver", "quarantine", "gold_real_run_records")');
+  expect(script).toContain('keys = ("conservation_ok", "ingested", "silver", "quarantine", "gold_real_run_records")');
 });
 
 test("fails on broken conservation or no valid run record", () => {
-  const run = job.steps.map((s) => s.run ?? "").join("\n");
-  expect(run).toContain('if not summary["conservation_ok"] or summary["gold_real_run_records"] == 0:');
+  expect(script).toContain('if not summary["conservation_ok"] or summary["gold_real_run_records"] == 0:');
 });
 
-test("never prints the Medallion log or a record", () => {
-  const run = job.steps.map((s) => s.run ?? "").join("\n");
-  const shown = run.split("\n").filter((l) => /\b(cat|head|tail|less|more|tee)\b/.test(l)).map((l) => l.trim());
-  expect(shown).toEqual(['cat "$WORK/pull.json"']);
-  expect(run).toContain('> "$WORK/medallion.log" 2>&1');
+// Any command can print: a change to what the job runs has to be read before this hash moves.
+test("runs only the reviewed scripts, which print counts", () => {
+  expect(new Bun.CryptoHasher("sha256").update(script).digest("hex")).toBe("567ed92c17b9d25b2410f92ea3b810dcaf1ae96eeef56f8ca7a4402b16ea47cb");
+  expect(script).toContain('> "$WORK/medallion.log" 2>&1');
 });
