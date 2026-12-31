@@ -114,6 +114,24 @@ describe("generator", () => {
     expect(buildGraph(root, commits).missing).toEqual(["escarlate/apps/a/lib/a.ex A"]);
   });
 
+  test("a symlinked checkout is refused", () => {
+    const root = org();
+    rmSync(join(root, "tempo"), { recursive: true });
+    symlinkSync(join(root, "paje"), join(root, "tempo"));
+    expect(() => buildGraph(root, commits)).toThrow("missing checkout: tempo");
+  });
+
+  test("a job that runs a Python or Rust script builds on it", () => {
+    const root = org({
+      "tempo/.github/workflows/s.yml": "jobs:\n  a:\n    steps:\n      - run: python scripts/a.py && cargo script scripts/b.rs\n",
+      "tempo/scripts/a.py": "",
+      "tempo/scripts/b.rs": "",
+    });
+    const edges = buildGraph(root, commits).graph.edges.map(key);
+    for (const f of ["a.py", "b.rs"])
+      expect(edges).toContain(`extracted pipeline:tempo/.github/workflows/s.yml builds_on component:tempo/scripts/${f}`);
+  });
+
   test("generate exits non-zero on a missing anchor and writes nothing", () => {
     const root = org({ "paje/src/x.ts": "export function renamed() {}\n" });
     for (const repo of REPOS) {
@@ -187,7 +205,10 @@ describe("flow selection", () => {
 
   test("a new or modified test runs without its flow", () => {
     expect(select("quilombo", "scripts/gate.test.ts").tests).toEqual(["quilombo:scripts/gate.test.ts"]);
-    expect(select("paje", "tests/e2e/new.test.ts")).toMatchObject({ run_all: false, tests: ["paje:tests/e2e/new.test.ts"] });
+    // An undeclared one is not on the graph, so every flow runs with it.
+    const added = select("paje", "tests/e2e/new.test.ts");
+    expect(added.run_all).toBe(true);
+    expect(added.tests).toContain("paje:tests/e2e/new.test.ts");
   });
 
   test("a test that is also a flow part runs itself and the flow", () => {
@@ -199,19 +220,25 @@ describe("flow selection", () => {
     expect(affected([g], [], "quilombo", [path]).flows).toContain("flow:untested");
   });
 
+  test("no text of a changed path reaches the reasons", () => {
+    const secret = ["ghp", "a".repeat(36)].join("_");
+    for (const path of [`dir/${secret}`, `/x/${secret}`, "safe [REDACTED_PATH]"])
+      expect(JSON.stringify(select("paje", path))).not.toContain(path);
+  });
+
   test.each([
     ["quilombo", "../paje/src/x.ts"],
     ["quilombo", "/scripts/gate.ts"],
     ["nowhere", "scripts/gate.ts"],
   ])("a path that is not inside a known repo runs every flow (%s %s)", (repo, path) => {
-    expect(select(repo, path)).toMatchObject({ run_all: true, reasons: expect.arrayContaining([`not a repo path: ${repo} ${path}`]) });
+    expect(select(repo, path)).toMatchObject({ run_all: true, reasons: expect.arrayContaining(["not a repo path: changed path #1"]) });
   });
 
   test.each([
-    ["an unmapped path", "tempo", "src/new.py", "unmapped path: src/new.py"],
-    ["a path reaching no flow", "lago", "docs/specs/LAG-S-001.yaml", "no flow is reached from: docs/specs/LAG-S-001.yaml"],
+    ["an unmapped path", "tempo", "src/new.py", "unmapped path: changed path #1"],
+    ["a path reaching no flow", "lago", "docs/specs/LAG-S-001.yaml", "no flow is reached from: changed path #1"],
     ["a flow with no test", "paje", "src/x.ts", "flow with no test: flow:untested"],
-    ["a path inside a repo node only", "paje", "README.md", "unmapped path: README.md"],
+    ["a path inside a repo node only", "paje", "README.md", "unmapped path: changed path #1"],
   ])("%s runs every flow", (_name, repo, path, reason) => {
     const result = select(repo, path);
     expect(result).toMatchObject({ run_all: true, flows: ["flow:gate", "flow:untested"], untested_flows: ["flow:untested"] });

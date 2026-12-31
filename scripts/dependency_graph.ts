@@ -70,7 +70,7 @@ export function buildGraph(root: string, commits: Record<string, string>): Built
   const missing: string[] = [];
   const files = new Map<string, Set<string>>();
   for (const repo of REPOS) {
-    if (!existsSync(join(root, repo))) throw new Error(`missing checkout: ${repo}`);
+    if (!lstatSync(join(root, repo), { throwIfNoEntry: false })?.isDirectory()) throw new Error(`missing checkout: ${repo}`);
     files.set(repo, new Set(walk(join(root, repo))));
   }
   const read = (repo: string, path: string) => readFileSync(join(root, repo, path), "utf8");
@@ -131,7 +131,7 @@ export function buildGraph(root: string, commits: Record<string, string>): Built
               checkouts.push([String(step.with.path ?? ""), other]);
               if (other !== repo) edge(from, repoNode(other), "pins", anchor("repository", "config_key"));
             }
-            for (const [ref] of String(step.run ?? "").matchAll(/(?:[\w.-]+\/)*scripts\/[\w./-]+\.(?:ts|sh)\b/g)) {
+            for (const [ref] of String(step.run ?? "").matchAll(/(?:[\w.-]+\/)*scripts\/[\w./-]+\.(?:ts|js|mjs|sh|py|rs|exs)\b/g)) {
               const candidates = [...checkouts].reverse().concat([["", repo]]);
               for (const [dir, target] of candidates) {
                 const rel = dir ? (ref.startsWith(`${dir}/`) ? ref.slice(dir.length + 1) : null) : ref;
@@ -309,27 +309,27 @@ export function affected(graphs: Graph[], headMissing: string[], repo: string, c
   const reasons = new Set<string>(headMissing.map((m) => `missing anchor on the pull request head: ${m}`));
   if (changed.length === 0) reasons.add("no changed path was given");
 
-  for (const path of changed) {
+  // Reasons name a changed path by its position in the input, so none of its text reaches a log.
+  for (const [i, path] of changed.entries()) {
+    const at = `changed path #${i + 1}`;
     // Only a normalized repo-relative path of a known repo can be placed.
     if (!REPOS.includes(repo) || posix.normalize(path) !== path || /^(\/|\.\.(\/|$))/.test(path)) {
-      reasons.add(`not a repo path: ${repo} ${path}`);
+      reasons.add(`not a repo path: ${at}`);
       continue;
     }
     const all = [...nodes.values()].filter(
       (n) => n.repo === repo && n.path !== undefined && n.kind !== "repo" && under(path, n.path),
     );
-    // A test always runs; if it is also part of something, its flows are still followed.
-    const isTest = E2E_TEST.test(path) || all.some((n) => n.kind === "test" && n.path === path);
+    // A test always runs. A declared one with nothing else to place is done; any other is also placed.
+    const declared = all.some((n) => n.kind === "test" && n.path === path);
     const mapped = all.filter((n) => n.kind !== "test");
-    if (isTest) {
-      tests.add(`test:${repo}/${path}`);
-      if (mapped.length === 0) continue;
-    }
+    if (declared || E2E_TEST.test(path)) tests.add(`test:${repo}/${path}`);
+    if (declared && mapped.length === 0) continue;
     const seen = new Set(mapped.map((n) => n.id));
     for (const id of seen) for (const to of next.get(id) ?? []) seen.add(to); // a Set grows while iterated
     const reached = [...seen].filter((id) => id.startsWith("flow:"));
-    if (mapped.length === 0) reasons.add(`unmapped path: ${path}`);
-    else if (reached.length === 0) reasons.add(`no flow is reached from: ${path}`);
+    if (mapped.length === 0) reasons.add(`unmapped path: ${at}`);
+    else if (reached.length === 0) reasons.add(`no flow is reached from: ${at}`);
     reached.forEach((f) => flows.add(f));
   }
 
@@ -382,7 +382,7 @@ export function main(argv: string[]): number {
     if (lagoMain.schema_version !== "dependency_graph/1" || !lagoMain.nodes?.length || !lagoMain.edges?.length)
       throw new Error("--main is not a dependency_graph/1 graph");
     const result = affected([lagoMain, base.graph, head.graph], head.missing, one("--repo"), all("--changed"));
-    // The changed paths come from the pull request, so they are checked before reaching a log.
+    // A test path comes from the pull request, so it is checked before reaching a log.
     console.log(JSON.stringify(result, (_key, v) => (typeof v === "string" && forbidden([v]).length ? "(withheld)" : v), 2));
     return 0;
   }
