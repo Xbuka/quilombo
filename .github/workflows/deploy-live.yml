@@ -8,6 +8,10 @@ on:
     paths:
       - ".github/workflows/deploy-live.yml"
       - "scripts/deploy_live.ts"
+      - "scripts/deploy_rehearsal.ts"
+      - "scripts/deploy/**"
+      - "scripts/bootstrap.ts"
+      - "scripts/bootstrap/**"
 
 permissions:
   contents: read
