@@ -88,11 +88,8 @@ for d in infra/oci infra/oci/access; do
   (cd $d && tofu providers lock -platform=linux_amd64 -platform=darwin_arm64)
 done
 
-# 3. Environments limited to main. Before step 5: GitHub creates a missing one unprotected.
-for e in oci agent-backup; do
-  gh api -X PUT repos/$R/environments/$e -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
-  gh api -X POST repos/$R/environments/$e/deployment-branch-policies -f name=main -f type=branch
-done
+# 3. The environments `oci` and `agent-backup`, limited to main, are declared in
+#    `infra/github`. Check that they were applied before step 5.
 
 # 4. Secrets of the stack inputs, in the environment `oci`. The stack also needs the three
 #    TOFU_STATE_* secrets there.
