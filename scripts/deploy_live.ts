@@ -16,7 +16,7 @@ import { bootstrap } from "./bootstrap";
 import { cloudRunAdapter } from "./deploy/adapters/cloudrun";
 import { dockerAdapter } from "./deploy/adapters/docker";
 import { run } from "./deploy/port";
-import { rehearse, selfCollector, type Release } from "./deploy/rehearse";
+import { rehearse, selfCollector, type Rehearsal, type Release } from "./deploy/rehearse";
 import { buildReceipt } from "./deploy_rehearsal";
 
 const ROOT = dirname(import.meta.dir);
@@ -69,19 +69,26 @@ async function main(out: string): Promise<number> {
       const image = run(["docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", tag]);
       return { image, digest: image.slice(image.indexOf("@") + 1), version };
     };
-    const previous = publish("1.0.0");
-    const current = publish("1.0.1");
-    await assertPublic(current.digest);
     const primary = cloudRunAdapter({
       project,
       region: REGION,
       runtimeServiceAccount: `ec2-test-run@${project}.iam.gserviceaccount.com`,
       authorize: () => ({ authorization: `Bearer ${idToken}` }),
     });
-    // rehearse() deletes the service on both adapters in a `finally`, on success and on failure.
-    const result = await rehearse({
-      service: SERVICE, primary, swap: dockerAdapter(), previous, current, collector: selfCollector(), startedAt,
-    });
+    let previous: Release;
+    let current: Release;
+    let result: Rehearsal;
+    // Delete the service however this ends, including a failure before rehearse() starts its own cleanup.
+    try {
+      previous = publish("1.0.0");
+      current = publish("1.0.1");
+      await assertPublic(current.digest);
+      result = await rehearse({
+        service: SERVICE, primary, swap: dockerAdapter(), previous, current, collector: selfCollector(), startedAt,
+      });
+    } finally {
+      await primary.down(SERVICE);
+    }
     const receipt = buildReceipt({
       result, current, previous, sha, deployedAt: new Date().toISOString(),
       live: { adapter: primary.name, artifacts: ["deploy_live.ts", "deploy/adapters/cloudrun.ts", "deploy/adapters/docker.ts"] },
