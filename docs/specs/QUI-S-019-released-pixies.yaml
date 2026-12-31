@@ -5,7 +5,7 @@ app: ci
 milestone: QUI-M-V1.0
 title: Use the released pixies binary instead of the run_record script
 why: ADR-015 keeps one implementation of the receipt, shared as a released binary pinned by version and checksum.
-delivery: implemented-unverified
+delivery: verified
 risk_class: medium
 owner_only: false
 depends_on:
@@ -42,4 +42,4 @@ acs:
 tasks:
   - QUI-T-019-01
   - QUI-T-019-02
-updated: "2026-12-30"
+updated: "2026-12-31"
