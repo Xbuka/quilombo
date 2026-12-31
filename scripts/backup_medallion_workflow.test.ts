@@ -31,3 +31,10 @@ test("fails on broken conservation or no valid run record", () => {
   const run = job.steps.map((s) => s.run ?? "").join("\n");
   expect(run).toContain('if not summary["conservation_ok"] or summary["gold_real_run_records"] == 0:');
 });
+
+test("never prints the Medallion log or a record", () => {
+  const run = job.steps.map((s) => s.run ?? "").join("\n");
+  const shown = run.split("\n").filter((l) => /\b(cat|head|tail|less|more|tee)\b/.test(l)).map((l) => l.trim());
+  expect(shown).toEqual(['cat "$WORK/pull.json"']);
+  expect(run).toContain('> "$WORK/medallion.log" 2>&1');
+});
