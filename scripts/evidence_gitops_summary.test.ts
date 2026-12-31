@@ -29,6 +29,16 @@ describe("evidence_gitops_summary", () => {
     expect(decisionsFrom(res.markdown)).toContain("Evidence GitOps workflow");
   });
 
+  test("shows an unmeasured total USD as missing, never zero", () => {
+    const res = summarizeEvidenceGitOps({
+      baselines: { north_star: { total_records: 2, verified_changes: 2, total_usd: null } },
+      warningCount: 0,
+      dryRun: true,
+      targetRepo: "Xbuka/lago",
+    });
+    expect(res.markdown).toContain("usd=`missing`");
+  });
+
   test("forces needs-human-review on 3-sigma breach or non-zero warnings", () => {
     const breach = summarizeEvidenceGitOps({
       baselines: {
