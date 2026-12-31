@@ -19,19 +19,25 @@ import { loadSchemaRegistry, validateDocument } from "./validate_adlc";
 const ROOT = dirname(import.meta.dir);
 const SERVICE = "ec2-sample";
 
-export function buildReceipt(input: { result: Rehearsal; current: Release; previous: Release; sha: string; deployedAt: string }) {
-  const { result, current, previous, sha, deployedAt } = input;
+/** A live deploy on a provider adapter: the only case that can be `ec2_pass`. */
+export interface Live {
+  adapter: string;
+  artifacts: string[];
+}
+
+export function buildReceipt(input: { result: Rehearsal; current: Release; previous: Release; sha: string; deployedAt: string; live?: Live }) {
+  const { result, current, previous, sha, deployedAt, live } = input;
   const passed = result.smoke.passed && result.rollbackRehearsed && result.swapTestPassed;
   const receipt = {
     schema_version: "deploy_smoke_receipt/1",
-    receipt_id: `swap-${sha.slice(0, 8)}-${current.digest.slice(7, 19)}`,
+    receipt_id: `${live ? "live" : "swap"}-${sha.slice(0, 8)}-${current.digest.slice(7, 19)}`,
     service_name: SERVICE,
     stack: "bun",
-    deploy_adapter: "compose",
-    environment: "local_swap_test",
+    deploy_adapter: live?.adapter ?? "compose",
+    environment: live ? "live" : "local_swap_test",
     image_digest: current.digest,
     rollback_image_digest: previous.digest,
-    receipt_status: passed ? "partial" : "fail",
+    receipt_status: passed ? (live ? "ec2_pass" : "partial") : "fail",
     swap_test_passed: result.swapTestPassed,
     onboarding_minutes: result.onboardingMinutes,
     smoke_http_status: result.smoke.status,
@@ -40,7 +46,7 @@ export function buildReceipt(input: { result: Rehearsal; current: Release; previ
     rollback_rehearsed: result.rollbackRehearsed,
     deployed_at: deployedAt,
     sha,
-    artifacts: ["deploy/compose.yaml", "deploy/adapters/compose.ts", "deploy/adapters/docker.ts"].map((path) => ({
+    artifacts: (live?.artifacts ?? ["deploy/compose.yaml", "deploy/adapters/compose.ts", "deploy/adapters/docker.ts"]).map((path) => ({
       path: `scripts/${path}`,
       sha256: createHash("sha256").update(readFileSync(join(ROOT, "scripts", path))).digest("hex"),
     })),

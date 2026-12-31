@@ -14,9 +14,10 @@ in_scope:
   - Plan on pull requests and apply on merge for that stack
   - Guided bootstrap CLI and skill for new stacks and Legacy SoT onboarding
   - Deploy Port, container adapters, swap test and rollback without a cloud account
-  - Cloud Run adapter for the Deploy Port, without a live deploy
+  - Cloud Run adapter for the Deploy Port
+  - Live Cloud Run test deploy from CI with an ec2_pass receipt (issue 23)
 out_of_scope:
-  - Live deploy and ec2_pass receipt (issue 23)
+  - A trace collector outside the sample service
 exit_criteria:
   - id: EC-1
     statement: The first plan against the existing Google Cloud resources only imports them
@@ -35,7 +36,8 @@ specs:
   - QUI-S-010
   - QUI-S-011
   - QUI-S-014
+  - QUI-S-024
 status: active
 related:
   - docs/intent.md
-updated: "2026-12-29"
+updated: "2026-12-31"

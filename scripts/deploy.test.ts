@@ -4,7 +4,7 @@ import { cloudRunAdapter } from "./deploy/adapters/cloudrun";
 import { composeAdapter } from "./deploy/adapters/compose";
 import { dockerAdapter } from "./deploy/adapters/docker";
 import { loopbackUrl, type DeployAdapter, type Runner } from "./deploy/port";
-import { rehearse, smoke, type Collector, type Release } from "./deploy/rehearse";
+import { rehearse, selfCollector, smoke, type Collector, type Release } from "./deploy/rehearse";
 import { buildReceipt } from "./deploy_rehearsal";
 import { loadSchemaRegistry, validateDocument } from "./validate_adlc";
 
@@ -80,6 +80,17 @@ describe("deploy port", () => {
     const silent: Collector = { endpoint: "", received: () => false, stop: () => {} };
     expect((await smoke(url, current.version, silent, 1)).passed).toBe(false);
     await adapter.down("sample");
+  });
+
+  test("a live result on a provider adapter is the only ec2_pass", async () => {
+    const { result } = await rehearseFake();
+    const receipt = buildReceipt({
+      result, previous, current, sha: "c".repeat(40), deployedAt: "2026-12-29T00:00:00Z",
+      live: { adapter: "cloudrun", artifacts: ["deploy_live.ts"] },
+    });
+    expect(receipt.receipt_status).toBe("ec2_pass");
+    expect(receipt.environment).toBe("live");
+    expect(await selfCollector().received("", "http://127.0.0.1:1", {})).toBe(false);
   });
 
   test("identical images cannot prove a rollback", async () => {
