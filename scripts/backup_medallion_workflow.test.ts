@@ -1,0 +1,40 @@
+// Guards for the hosted Medallion workflow in a public repository (tempo TEM-S-013).
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const text = readFileSync(join(import.meta.dir, "../.github/workflows/backup-medallion.yml"), "utf-8");
+const workflow = Bun.YAML.parse(text) as {
+  on: Record<string, unknown>;
+  jobs: Record<string, { if: string; steps: { uses?: string; run?: string }[] }>;
+};
+const job = workflow.jobs.medallion!;
+
+test("runs only on schedule and dispatch", () => {
+  expect(Object.keys(workflow.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
+  expect(Object.keys(workflow.jobs)).toEqual(["medallion"]);
+});
+
+test("is gated to main and off until turned on", () => {
+  expect(job.if.split("&&").map((c) => c.trim())).toContain("github.ref == 'refs/heads/main'");
+  expect(job.if).toContain("vars.BACKUP_MEDALLION_ENABLED == 'true'");
+  expect(job.if).not.toContain("||");
+});
+
+test("publishes aggregate counts and no file", () => {
+  expect(job.steps.filter((s) => /upload-artifact|actions\/cache/.test(s.uses ?? ""))).toEqual([]);
+  const run = job.steps.map((s) => s.run ?? "").join("\n");
+  expect(run).toContain('keys = ("conservation_ok", "ingested", "silver", "quarantine", "gold_real_run_records")');
+});
+
+test("fails on broken conservation or no valid run record", () => {
+  const run = job.steps.map((s) => s.run ?? "").join("\n");
+  expect(run).toContain('if not summary["conservation_ok"] or summary["gold_real_run_records"] == 0:');
+});
+
+test("never prints the Medallion log or a record", () => {
+  const run = job.steps.map((s) => s.run ?? "").join("\n");
+  const shown = run.split("\n").filter((l) => /\b(cat|head|tail|less|more|tee)\b/.test(l)).map((l) => l.trim());
+  expect(shown).toEqual(['cat "$WORK/pull.json"']);
+  expect(run).toContain('> "$WORK/medallion.log" 2>&1');
+});
