@@ -73,14 +73,39 @@ resource "github_repository_environment_deployment_policy" "stack_main" {
   branch_pattern = "main"
 }
 
+# The backup job's environment. No import: creating it is an upsert, so the apply works
+# whether or not it was already made by hand. It has no reviewers, as the job is scheduled.
+resource "github_repository_environment" "agent_backup" {
+  repository  = github_repository.boiuna["quilombo"].name
+  environment = "agent-backup"
+
+  deployment_branch_policy {
+    protected_branches     = false
+    custom_branch_policies = true
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "github_repository_environment_deployment_policy" "agent_backup_main" {
+  repository     = github_repository.boiuna["quilombo"].name
+  environment    = github_repository_environment.agent_backup.environment
+  branch_pattern = "main"
+}
+
 # The rules are only added, never removed, so warn about any other one that exists.
 data "github_repository_environment_deployment_policies" "stack" {
-  for_each = local.stack_environments
+  for_each = setunion(local.stack_environments, ["agent-backup"])
 
   repository  = github_repository.boiuna["quilombo"].name
   environment = each.key
 
-  depends_on = [github_repository_environment_deployment_policy.stack_main]
+  depends_on = [
+    github_repository_environment_deployment_policy.stack_main,
+    github_repository_environment_deployment_policy.agent_backup_main,
+  ]
 }
 
 check "stack_environments_main_only" {
