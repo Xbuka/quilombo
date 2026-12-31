@@ -193,7 +193,7 @@ export function createHandler(config: Config): (request: Request) => Promise<Res
       return Response.json({ received: found }, { status: found ? 200 : 404 });
     }
     const body =
-      pathname === "/healthz" ? { status: "ok" }
+      pathname === "/healthz" || pathname === "/health" ? { status: "ok" }
       : pathname === "/version" ? { version: config.version, revision: config.revision }
       : null;
     const status = body ? 200 : 404;

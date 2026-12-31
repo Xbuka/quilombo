@@ -99,6 +99,21 @@ describe("deploy port", () => {
     expect(await selfCollector().received("", "http://127.0.0.1:1", {})).toBe(false);
   });
 
+  test("smoke falls back to /health when the platform answers /healthz", async () => {
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(request) {
+        const path = new URL(request.url).pathname;
+        if (path === "/healthz") return new Response("not found", { status: 404 });
+        return Response.json({ version: "1.0.1" }, { headers: { "x-trace-id": "d".repeat(32) } });
+      },
+    });
+    const collector: Collector = { endpoint: "", received: () => true, stop: () => {} };
+    expect((await smoke(`http://127.0.0.1:${server.port}`, "1.0.1", collector, 1, 1)).passed).toBe(true);
+    server.stop(true);
+  });
+
   test("identical images cannot prove a rollback", async () => {
     const main = fake();
     await expect(
