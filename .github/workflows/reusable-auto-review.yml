@@ -111,7 +111,7 @@ jobs:
           set -euo pipefail
           mkdir bundle
           gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" > pr.json
-          jq '{title, body}' pr.json > bundle/pull.json
+          jq '{title, body, author: .user.login, branch: .head.ref}' pr.json > bundle/pull.json
           gh api -H "Accept: application/vnd.github.raw+json" repos/Xbuka/lago/contents/REVIEW.md > bundle/policy.md
           gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/files?per_page=100" \
             --jq '.[] | {filename, status, previous_filename, patch, additions, deletions, changes} | with_entries(select(.value != null))' |
