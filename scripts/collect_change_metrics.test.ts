@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  accessChecker,
   collectChangeMetrics,
   MARKER,
+  mergedPulls,
   parseMarker,
   renderReport,
   type MergedPull,
@@ -48,9 +50,10 @@ describe("collect_change_metrics", () => {
           comments: [{ author: "owner", body: marker(usage) }],
           labels: ["needs-owner"],
           reviews: [
-            { state: "CHANGES_REQUESTED", bot: false },
-            { state: "CHANGES_REQUESTED", bot: true },
-            { state: "APPROVED", bot: false },
+            { state: "CHANGES_REQUESTED", bot: false, author: "owner" },
+            { state: "CHANGES_REQUESTED", bot: false, author: "outsider" },
+            { state: "CHANGES_REQUESTED", bot: true, author: "owner" },
+            { state: "APPROVED", bot: false, author: "owner" },
           ],
         }),
         pull(2, { comments: [{ author: "owner", body: marker(local) }] }),
@@ -81,7 +84,7 @@ describe("collect_change_metrics", () => {
       writers,
     );
     expect(metrics.all.usd).toEqual({ value: 1.5, measured: 1 });
-    expect(metrics.unverifiedMarkers).toBe(1);
+    expect(metrics.unverified).toBe(1);
     expect(renderReport(metrics, window)).not.toContain("INJECTED-TEXT");
   });
 
@@ -98,6 +101,33 @@ describe("collect_change_metrics", () => {
     }
     expect(parseMarker(`quoted: ${marker(usage)}`)).toBeNull();
     expect(parseMarker(`${MARKER}\n\`\`\`json\nnot json\n\`\`\``)).toBeNull();
+  });
+
+  test("lists a merged pull request once, and only from the default branch", () => {
+    const row = (number: number, ref: string) => ({
+      number,
+      merged_at: "2026-12-29T00:00:00Z",
+      updated_at: "2026-12-29T00:00:00Z",
+      labels: [],
+      base: { ref, repo: { default_branch: "main" } },
+    });
+    const first = Array.from({ length: 100 }, (_, i) => row(i + 1, i === 1 ? "feat/x" : "main"));
+    const get = (path: string) => {
+      if (!path.includes("state=closed")) return [];
+      return path.endsWith("page=1") ? first : [row(100, "main")];
+    };
+    const found = mergedPulls("o", "lago", window.since, window.until, get);
+    expect(found.length).toBe(99);
+    expect(new Set(found.map((p) => p.number)).size).toBe(99);
+  });
+
+  test("a strict run fails when access cannot be checked", () => {
+    const failing = (status: number) => () => {
+      throw new Error(`gh: HTTP ${status}`);
+    };
+    expect(accessChecker("o", true, failing(404))("lago", "a")).toBe(false);
+    expect(accessChecker("o", false, failing(403))("lago", "a")).toBeNull();
+    expect(() => accessChecker("o", true, failing(403))("lago", "a")).toThrow();
   });
 
   test("the report lists every repo, also one with no merged change", () => {

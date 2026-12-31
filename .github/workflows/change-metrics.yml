@@ -2,8 +2,8 @@ name: change-metrics
 
 # Weekly change metrics of every Xbuka repo (LAG-S-011), opened as a pull request in lago.
 # A live run needs GITOPS_TOKEN (contents and pull-requests write on lago, and push access on the
-# other repos to check who wrote a usage marker) and the variable CHANGE_METRICS_LIVE=true.
-# Every other run only writes the report to the job summary.
+# other repos to check who wrote a usage marker), the variable CHANGE_METRICS_LIVE=true and the
+# main branch. Every other run only writes the report to the job summary.
 
 on:
   schedule:
@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      LIVE: ${{ (github.event_name == 'schedule' && vars.CHANGE_METRICS_LIVE == 'true') || (github.event_name == 'workflow_dispatch' && !inputs.dry_run) }}
+      LIVE: ${{ github.ref == 'refs/heads/main' && vars.CHANGE_METRICS_LIVE == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) }}
     steps:
       - name: Checkout quilombo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,12 +48,13 @@ jobs:
           install_args: bun@1.5.0
       - name: Collect
         env:
-          # The pull request run never sees the write token.
-          GH_TOKEN: ${{ (github.event_name != 'pull_request' && secrets.GITOPS_TOKEN) || github.token }}
+          # Only a run of main sees the write token.
+          GH_TOKEN: ${{ (github.ref == 'refs/heads/main' && secrets.GITOPS_TOKEN) || github.token }}
           # One day on a pull request: the default token allows 1000 requests per hour.
           DAYS: ${{ github.event_name == 'pull_request' && '1' || '7' }}
         run: |
-          mise x bun@1.5.0 -- bun scripts/collect_change_metrics.ts --days "$DAYS" --out "$RUNNER_TEMP/report.md"
+          mise x bun@1.5.0 -- bun scripts/collect_change_metrics.ts --days "$DAYS" --out "$RUNNER_TEMP/report.md" \
+            ${{ env.LIVE == 'true' && '--strict' || '' }}
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Open the report pull request in lago
         if: env.LIVE == 'true'
@@ -74,10 +75,23 @@ jobs:
           mkdir -p docs/reports
           cp "$RUNNER_TEMP/report.md" "docs/reports/$day-change-metrics.md"
           git add docs/reports
+          if git diff --cached --quiet; then
+            echo "The report of $day is already on main."
+            exit 0
+          fi
           git -c user.name="github-actions[bot]" \
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "docs(reports): change metrics of the week ending $day"
-          git push origin "$branch"
+          # Only this job writes the branch, so a rerun replaces it.
+          git push --force origin "$branch"
+          if [ -n "$(gh pr list --repo Xbuka/lago --head "$branch" --state open --json number --jq '.[].number')" ]; then
+            exit 0
+          fi
           gh pr create --repo Xbuka/lago --base main --head "$branch" \
             --title "docs(reports): change metrics of the week ending $day" \
-            --body "Weekly change metrics (LAG-S-011). Numbers only; \`missing\` means unmeasured."
+            --body "$(printf '%s\n' \
+              '## Intent & Spec Traceability' \
+              '- **Milestone / Spec / Task:** LAG-M-V0.4 / LAG-S-011 / LAG-T-011-02' \
+              '' \
+              '## Decisions' \
+              '- Weekly change metrics. Numbers only, and `missing` means unmeasured.')"

@@ -2,7 +2,7 @@
  * Change metrics of every Xbuka repo (LAG-S-011): merged pull requests, their usage markers
  * (`change_usage/1`) and the owner interventions GitHub records.
  *
- *   bun scripts/collect_change_metrics.ts [--org Xbuka] [--repos a,b] [--days 7] [--until <iso>] [--out <file>]
+ *   bun scripts/collect_change_metrics.ts [--org Xbuka] [--repos a,b] [--days 7] [--until <iso>] [--out <file>] [--strict]
  *
  * An unmeasured value is `null`, never zero, and quota kinds are never summed. The report
  * carries numbers and repo names only: no comment, title or author text.
@@ -28,7 +28,7 @@ export interface MergedPull {
   repo: string;
   number: number;
   labels: string[];
-  reviews: Array<{ state: string; bot: boolean }>;
+  reviews: Array<{ state: string; bot: boolean; author: string }>;
   comments: Array<{ author: string; body: string }>;
 }
 
@@ -100,7 +100,14 @@ export function toChange(pull: MergedPull, canWrite: CanWrite): { change: Change
     if (access === null) unverified += 1;
     if (access) usage = parsed;
   }
-  const changesRequested = pull.reviews.filter((r) => r.state === "CHANGES_REQUESTED" && !r.bot).length;
+  // Anyone can review a public repo, so a review counts only from a writer, like a marker.
+  let changesRequested = 0;
+  for (const review of pull.reviews) {
+    if (review.state !== "CHANGES_REQUESTED" || review.bot) continue;
+    const access = canWrite(pull.repo, review.author);
+    if (access === null) unverified += 1;
+    if (access) changesRequested += 1;
+  }
   const needsOwner = pull.labels.includes("needs-owner") ? 1 : 0;
   const asks = usage?.owner_asks ?? null;
   return {
@@ -157,16 +164,16 @@ export function summarize(repo: string, changes: Change[]): RepoMetrics {
 }
 
 export function collectChangeMetrics(repos: string[], pulls: MergedPull[], canWrite: CanWrite) {
-  let unverifiedMarkers = 0;
+  let unverified = 0;
   const changes = pulls.map((pull) => {
-    const { change, unverified } = toChange(pull, canWrite);
-    unverifiedMarkers += unverified;
-    return change;
+    const result = toChange(pull, canWrite);
+    unverified += result.unverified;
+    return result.change;
   });
   return {
     repos: repos.map((repo) => summarize(repo, changes.filter((c) => c.repo === repo))),
     all: summarize("all", changes),
-    unverifiedMarkers,
+    unverified,
   };
 }
 
@@ -195,7 +202,8 @@ export function renderReport(
         `${cell(m.tokens_out, m.changes)} | ${quota(m)} | ${cell(m.owner_interventions, m.changes)} |`,
     ),
     "",
-    `Markers whose author's access could not be checked (ignored): ${metrics.unverifiedMarkers}.`,
+    `Markers and reviews whose author's access could not be checked (ignored): ${metrics.unverified}.`,
+    "Dismissed reviews and removed `needs-owner` labels are not counted.",
     "",
   ].join("\n");
 }
@@ -206,53 +214,66 @@ function gh(path: string): any {
   return JSON.parse(proc.stdout.toString());
 }
 
-function pages(path: string): any[] {
+function pages(path: string, get = gh): any[] {
   const all: any[] = [];
   const sep = path.includes("?") ? "&" : "?";
   for (let page = 1; ; page++) {
-    const batch = gh(`${path}${sep}per_page=100&page=${page}`);
+    const batch = get(`${path}${sep}per_page=100&page=${page}`);
     all.push(...batch);
     if (batch.length < 100) return all;
   }
 }
 
-function mergedPulls(org: string, repo: string, since: string, until: string): MergedPull[] {
-  const found: any[] = [];
+/** Pull requests merged into the default branch inside `[since, until)`, each one once. */
+export function mergedPulls(
+  org: string,
+  repo: string,
+  since: string,
+  until: string,
+  get = gh,
+): MergedPull[] {
+  // A pull request updated while paging shifts the pages, so it can come back twice.
+  const found = new Map<number, any>();
   for (let page = 1; ; page++) {
-    const batch = gh(
+    const batch = get(
       `repos/${org}/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`,
     );
-    found.push(...batch);
+    for (const p of batch) found.set(p.number, p);
     // Sorted by update time, and a merge is an update: older pages cannot be in the window.
     if (batch.length < 100 || Date.parse(batch.at(-1).updated_at) < Date.parse(since)) break;
   }
-  return found
-    .filter((p) => p.merged_at && Date.parse(p.merged_at) >= Date.parse(since) && Date.parse(p.merged_at) < Date.parse(until))
+  const inWindow = (at: string) => Date.parse(at) >= Date.parse(since) && Date.parse(at) < Date.parse(until);
+  return [...found.values()]
+    .filter((p) => p.merged_at && inWindow(p.merged_at) && p.base.ref === p.base.repo.default_branch)
     .map((p) => ({
       repo,
       number: p.number,
       labels: p.labels.map((l: any) => l.name),
-      reviews: pages(`repos/${org}/${repo}/pulls/${p.number}/reviews`).map((r) => ({
+      reviews: pages(`repos/${org}/${repo}/pulls/${p.number}/reviews`, get).map((r) => ({
         state: r.state,
         bot: r.user?.type === "Bot",
+        author: r.user?.login ?? "",
       })),
-      comments: pages(`repos/${org}/${repo}/issues/${p.number}/comments`).map((c) => ({
+      comments: pages(`repos/${org}/${repo}/issues/${p.number}/comments`, get).map((c) => ({
         author: c.user?.login ?? "",
         body: c.body ?? "",
       })),
     }));
 }
 
-function accessChecker(org: string): CanWrite {
+/** A 404 means no access. Any other failure fails a strict run instead of hiding markers. */
+export function accessChecker(org: string, strict: boolean, get = gh): CanWrite {
   const seen = new Map<string, boolean | null>();
   return (repo, author) => {
     const key = `${repo}/${author}`;
     if (!seen.has(key)) {
       try {
-        const { permission } = gh(`repos/${org}/${repo}/collaborators/${encodeURIComponent(author)}/permission`);
+        const { permission } = get(`repos/${org}/${repo}/collaborators/${encodeURIComponent(author)}/permission`);
         seen.set(key, permission === "admin" || permission === "write");
-      } catch {
-        seen.set(key, null);
+      } catch (error) {
+        if (String(error).includes("HTTP 404")) seen.set(key, false);
+        else if (strict) throw error;
+        else seen.set(key, null);
       }
     }
     return seen.get(key)!;
@@ -266,7 +287,8 @@ if (import.meta.main) {
   };
   const org = flag("org") ?? "Xbuka";
   const days = Number(flag("days") ?? "7");
-  const until = new Date(flag("until") ?? Date.now());
+  // Midnight UTC by default: consecutive weekly runs neither overlap nor leave a gap.
+  const until = new Date(flag("until") ?? new Date().toISOString().slice(0, 10));
   if (!(days > 0) || Number.isNaN(until.getTime())) throw new Error("invalid --days or --until");
   const window = {
     since: new Date(until.getTime() - days * 86_400_000).toISOString(),
@@ -280,7 +302,7 @@ if (import.meta.main) {
       .map((r) => r.name as string)
       .sort();
   const pulls = repos.flatMap((repo) => mergedPulls(org, repo, window.since, window.until));
-  const report = renderReport(collectChangeMetrics(repos, pulls, accessChecker(org)), window);
+  const report = renderReport(collectChangeMetrics(repos, pulls, accessChecker(org, process.argv.includes("--strict"))), window);
   const out = flag("out");
   if (out) writeFileSync(out, report);
   else console.log(report);
