@@ -14,7 +14,10 @@ export interface Smoke {
 
 export interface Collector {
   endpoint: string;
-  received(traceId: string): boolean;
+  /** Extra environment the service needs to reach this collector. */
+  env?: Record<string, string>;
+  /** `url` and `headers` are those of the release under test. */
+  received(traceId: string, url: string, headers: Record<string, string>): boolean | Promise<boolean>;
   stop(): void;
 }
 
@@ -41,6 +44,22 @@ export function startCollector(hostname = process.platform === "linux" ? "0.0.0.
   };
 }
 
+/**
+ * The service is its own OTLP sink, for a provider where the caller cannot be reached (Cloud Run).
+ * It proves the service exported the span over OTLP/HTTP, not delivery to an external collector.
+ */
+export function selfCollector(): Collector {
+  return {
+    endpoint: "http://127.0.0.1:8080",
+    env: { OTLP_SINK: "1" },
+    async received(traceId, url, headers) {
+      if (!traceId) return false;
+      return (await fetch(`${url}/v1/traces/${traceId}`, { headers, signal: AbortSignal.timeout(3000) })).ok;
+    },
+    stop: () => {},
+  };
+}
+
 /** Passes only when the service is healthy, reports the expected version and its span arrived. */
 export async function smoke(
   url: string,
@@ -56,7 +75,7 @@ export async function smoke(
       const health = await fetch(`${url}/healthz`, { headers, signal: AbortSignal.timeout(3000) });
       const info = (await (await fetch(`${url}/version`, { headers, signal: AbortSignal.timeout(3000) })).json()) as { version?: string };
       const traceId = health.headers.get("x-trace-id") ?? "";
-      last = { status: health.status, traceId, passed: health.ok && info.version === version && collector.received(traceId) };
+      last = { status: health.status, traceId, passed: health.ok && info.version === version && (await collector.received(traceId, url, headers)) };
       if (last.passed) return last;
     } catch {
       // Not listening yet.
@@ -85,7 +104,7 @@ export async function rehearse(options: {
   attempts?: number;
 }): Promise<Rehearsal> {
   const { service, primary, swap, previous, current, collector, attempts } = options;
-  const env = { OTEL_EXPORTER_OTLP_ENDPOINT: collector.endpoint };
+  const env = { OTEL_EXPORTER_OTLP_ENDPOINT: collector.endpoint, ...collector.env };
   const release = async (adapter: DeployAdapter, target: Release): Promise<Smoke> => {
     const { url, headers } = await adapter.deploy({ service, image: target.image, env });
     return smoke(url, target.version, collector, attempts, undefined, headers);

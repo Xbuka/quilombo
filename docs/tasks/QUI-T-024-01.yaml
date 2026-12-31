@@ -1,0 +1,28 @@
+schema_version: task/1
+id: QUI-T-024-01
+spec: QUI-S-024
+milestone: QUI-M-V0.4
+repo: quilombo
+title: Live Cloud Run deploy workflow
+objective: Deploy the sample service on Cloud Run from CI and produce the ec2_pass receipt.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: scripts/deploy_live.ts
+    symbol: main
+    kind: function
+touch:
+  - scripts/deploy_live.ts
+  - scripts/deploy_rehearsal.ts
+  - scripts/deploy/rehearse.ts
+  - scripts/bootstrap/templates.ts
+  - scripts/deploy.test.ts
+  - .github/workflows/deploy-live.yml
+tests_frozen: []
+verify_commands:
+  - bun test
+done_when: A run of deploy-live on main uploads an ec2_pass receipt.
+max_diff_lines: 400
+updated: "2026-12-31"

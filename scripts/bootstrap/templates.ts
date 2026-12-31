@@ -140,6 +140,8 @@ const SERVER_TS = `export interface Config {
   version: string;
   revision: string;
   otlpEndpoint?: string;
+  /** Accept and remember OTLP traces in memory, for smoke tests with no external collector. */
+  otlpSink?: boolean;
   send?: typeof fetch;
 }
 
@@ -171,9 +173,25 @@ async function exportSpan(config: Config, traceId: string, path: string, status:
 }
 
 export function createHandler(config: Config): (request: Request) => Promise<Response> {
+  const received: string[] = [];
   return async (request) => {
     const started = Date.now();
     const { pathname } = new URL(request.url);
+    // The sink answers before any tracing, so exporting to itself cannot recurse.
+    if (config.otlpSink && pathname.startsWith("/v1/traces")) {
+      if (request.method === "POST") {
+        const body = (await request.json()) as { resourceSpans?: { scopeSpans?: { spans?: { traceId?: string }[] }[] }[] };
+        for (const resource of body.resourceSpans ?? []) {
+          for (const scope of resource.scopeSpans ?? []) {
+            for (const span of scope.spans ?? []) if (span.traceId) received.push(span.traceId);
+          }
+        }
+        received.splice(0, received.length - 100);
+        return Response.json({});
+      }
+      const found = received.includes(pathname.slice("/v1/traces/".length));
+      return Response.json({ received: found }, { status: found ? 200 : 404 });
+    }
     const body =
       pathname === "/healthz" ? { status: "ok" }
       : pathname === "/version" ? { version: config.version, revision: config.revision }
@@ -190,6 +208,7 @@ if (import.meta.main) {
     version: process.env.APP_VERSION ?? "0.0.0",
     revision: process.env.APP_REVISION ?? "unknown",
     otlpEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
+    otlpSink: process.env.OTLP_SINK === "1",
   });
   const server = Bun.serve({ port: Number(process.env.PORT ?? 8080), fetch: handler });
   console.log(\`listening on \${server.port}\`);
@@ -206,6 +225,15 @@ test("serves health and version", async () => {
   expect((await call("/healthz")).status).toBe(200);
   expect(await (await call("/version")).json()).toEqual({ version: "1.0.0", revision: "abc" });
   expect((await call("/nope")).status).toBe(404);
+});
+
+test("the sink remembers only the spans posted to it", async () => {
+  const handler = createHandler({ version: "1.0.0", revision: "abc", otlpSink: true });
+  const body = JSON.stringify({ resourceSpans: [{ scopeSpans: [{ spans: [{ traceId: "abc123" }] }] }] });
+  await handler(new Request("http://localhost/v1/traces", { method: "POST", body }));
+  expect((await handler(new Request("http://localhost/v1/traces/abc123"))).status).toBe(200);
+  expect((await handler(new Request("http://localhost/v1/traces/other"))).status).toBe(404);
+  expect((await call("/v1/traces/abc123")).status).toBe(404);
 });
 
 test("exports one span carrying the response trace id", async () => {

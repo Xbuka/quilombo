@@ -1,0 +1,46 @@
+schema_version: spec/1
+id: QUI-S-024
+repo: quilombo
+app: deploy
+milestone: QUI-M-V0.4
+title: Live Cloud Run deploy with an ec2_pass receipt
+why: The second proof of v0.4 is a real service deployed, checked, rolled back and swapped by CI (quilombo issue 23, ADR-010).
+delivery: implemented-unverified
+risk_class: medium
+owner_only: false
+depends_on:
+  - QUI-S-014
+in_scope:
+  - Keyless workflow from main that publishes two sample images and deploys them through the Deploy Port
+  - Smoke test with a trace the service exports over OTLP to itself, rollback and swap to the plain OCI adapter
+  - deploy_smoke_receipt/1 as a run artifact, and deletion of the service afterwards
+out_of_scope:
+  - A trace collector outside the service
+  - Changes to infra/gcp or any account
+  - Keeping a service running
+anchors:
+  - path: scripts/deploy_live.ts
+    symbol: main
+    kind: function
+  - path: .github/workflows/deploy-live.yml
+    symbol: cloud-run
+    kind: file_new
+verify_layers:
+  - unit
+  - ci
+acs:
+  - id: AC-1
+    layer: unit
+    statement: The receipt builder gives ec2_pass only to a passing live result
+    oracle: bun test
+    recipe: bun test scripts/deploy.test.ts
+    threshold: "0 failures"
+  - id: AC-2
+    layer: ci
+    statement: The run on main uploads a receipt with receipt_status ec2_pass
+    oracle: workflow run succeeds
+    recipe: deploy-live workflow
+    threshold: "1 successful run"
+tasks:
+  - QUI-T-024-01
+updated: "2026-12-31"
