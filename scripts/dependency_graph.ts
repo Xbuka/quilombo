@@ -380,7 +380,8 @@ export function main(argv: string[]): number {
     const [base, head] = [one("--base"), one("--head")].map((d) => buildGraph(resolve(d), commitsOf(resolve(d))));
     const lagoMain = JSON.parse(readFileSync(one("--main"), "utf8")) as Graph;
     const result = affected([lagoMain, base.graph, head.graph], head.missing, one("--repo"), all("--changed"));
-    console.log(JSON.stringify(result, null, 2));
+    // The changed paths come from the pull request, so they are checked before reaching a log.
+    console.log(JSON.stringify(result, (_key, v) => (typeof v === "string" && forbidden([v]).length ? "(withheld)" : v), 2));
     return 0;
   }
   console.error("usage: dependency_graph.ts generate|affected (see the file header)");
