@@ -83,6 +83,8 @@ export async function smoke(
       if (!traceId && healthPath === "/healthz" && health.status === 404 && answer.headers.get("x-trace-id")) {
         healthPath = "/health";
         console.error(`smoke: ${seen}; trying /health`);
+        i -= 1; // The switch does not use up an attempt.
+        continue;
       }
       const info = (await answer.json()) as { version?: string };
       last = { status: health.status, traceId, passed: health.ok && info.version === version && (await collector.received(traceId, url, headers)) };

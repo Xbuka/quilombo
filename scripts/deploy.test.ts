@@ -110,7 +110,7 @@ describe("deploy port", () => {
       },
     });
     const collector: Collector = { endpoint: "", received: () => true, stop: () => {} };
-    expect((await smoke(`http://127.0.0.1:${server.port}`, "1.0.1", collector, 2, 1)).passed).toBe(true);
+    expect((await smoke(`http://127.0.0.1:${server.port}`, "1.0.1", collector, 1, 1)).passed).toBe(true);
     server.stop(true);
   });
 
