@@ -1,0 +1,41 @@
+schema_version: spec/1
+id: QUI-S-023
+repo: quilombo
+app: ci
+milestone: QUI-M-V1.0
+title: Run the Medallion over the backup's run records on a hosted runner
+why: Phase 4 of LAG-ADR-011 moves the Medallion off the Mac.
+delivery: implemented-unverified
+risk_class: high
+owner_only: false
+depends_on:
+  - QUI-S-015
+in_scope:
+  - A scheduled workflow that pulls, verifies and processes the records and publishes counts
+  - The quarantine list and the owner steps that turn it on
+out_of_scope:
+  - Secrets, variables and the public signing key, which are the owner's
+  - Retiring mac-medallion.yml (phase 5)
+anchors:
+  - path: .github/workflows/backup-medallion.yml
+    symbol: backup-medallion.yml
+    kind: file_new
+verify_layers:
+  - ci
+  - security
+acs:
+  - id: AC-1
+    layer: ci
+    statement: The workflow passes the lint and does not run until the owner turns it on
+    oracle: actionlint and the job condition
+    recipe: actionlint .github/workflows/backup-medallion.yml
+    threshold: "no findings"
+  - id: AC-2
+    layer: security
+    statement: It runs only on schedule or dispatch from main, keeps records in /dev/shm and prints counts only
+    oracle: review of the workflow
+    recipe: read the workflow
+    threshold: "review approves"
+tasks:
+  - QUI-T-023-01
+updated: "2026-12-30"

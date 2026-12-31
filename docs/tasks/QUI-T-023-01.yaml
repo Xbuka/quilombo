@@ -1,0 +1,27 @@
+schema_version: task/1
+id: QUI-T-023-01
+spec: QUI-S-023
+milestone: QUI-M-V1.0
+repo: quilombo
+title: Add the backup-medallion workflow, off by default
+objective: CI can process the backup's run records once the owner adds the keys and turns it on.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: .github/workflows/backup-medallion.yml
+    symbol: backup-medallion.yml
+    kind: file_new
+touch:
+  - .github/workflows/backup-medallion.yml
+  - ops/backup
+  - docs/specs/QUI-S-023-backup-medallion-workflow.yaml
+  - docs/tasks/QUI-T-023-01.yaml
+  - docs/milestones/v1.0.yaml
+tests_frozen: []
+verify_commands:
+  - actionlint .github/workflows/backup-medallion.yml
+done_when: The workflow lints and the contracts validate.
+max_diff_lines: 250
+updated: "2026-12-30"

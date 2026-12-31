@@ -1,0 +1,2 @@
+# Objects and batches the owner accepted as bad or missing (LAG-ADR-012 2), one per line:
+# an object name or its sha256:... as pull-records prints it, or a batch id.
