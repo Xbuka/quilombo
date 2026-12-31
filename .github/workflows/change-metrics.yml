@@ -94,4 +94,4 @@ jobs:
               '- **Milestone / Spec / Task:** LAG-M-V0.4 / LAG-S-011 / LAG-T-011-02' \
               '' \
               '## Decisions' \
-              '- Weekly change metrics. Numbers only, and `missing` means unmeasured.')"
+              '- Weekly change metrics. Numbers only, and missing means unmeasured.')"
