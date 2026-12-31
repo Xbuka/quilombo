@@ -194,7 +194,7 @@ jobs:
             # Same JSON, with no literal `@` for the CLI to act on.
             printf '%s' "$CONTEXT" | base64 --decode | sed 's/@/\\u0040/g'
           } > ../prompt.txt
-          SCHEMA='{"type":"object","required":["files"],"properties":{"files":{"type":"array","items":{"type":"object","required":["path","content"],"properties":{"path":{"type":"string"},"content":{"type":"string"}}}}}}}'
+          SCHEMA='{"type":"object","required":["files"],"properties":{"files":{"type":"array","items":{"type":"object","required":["path","content"],"properties":{"path":{"type":"string"},"content":{"type":"string"}}}}}}'
           # No tool at all: the answers are already known, so nothing is researched here, and
           # injected text has no way to send anything out.
           ../cli/node_modules/@anthropic-ai/claude-code-linux-x64/claude -p --safe-mode --strict-mcp-config \
