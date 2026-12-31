@@ -208,7 +208,23 @@ export function renderReport(
   ].join("\n");
 }
 
+/** Retries what passes on its own (server errors and rate limits), so one of them does not lose a week. */
+export function retry<T>(call: () => T, wait = (ms: number) => Bun.sleepSync(ms)): T {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return call();
+    } catch (error) {
+      if (attempt === 4 || !/HTTP 5\d\d|rate limit/i.test(String(error))) throw error;
+      wait(attempt * 15_000);
+    }
+  }
+}
+
 function gh(path: string): any {
+  return retry(() => ghOnce(path));
+}
+
+function ghOnce(path: string): any {
   const proc = Bun.spawnSync(["gh", "api", path], { stdout: "pipe", stderr: "pipe" });
   if (proc.exitCode !== 0) throw new Error(`gh api ${path}: ${proc.stderr.toString().trim()}`);
   return JSON.parse(proc.stdout.toString());
