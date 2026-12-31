@@ -53,7 +53,8 @@ jobs:
   "chapeleira/crates/cli/Cargo.toml": '[dependencies]\ncore = { path = "../core" }\n',
   "chapeleira/crates/cli/src/main.rs": "fn main() {}\n",
   "chapeleira/crates/core/Cargo.toml": "[package]\n",
-  "escarlate/apps/a/mix.exs": "defmodule M do end\n",
+  "escarlate/apps/a/mix.exs": 'defmodule M do\n  {:b, path: "../b"}\nend\n',
+  "escarlate/apps/b/mix.exs": "defmodule B do end\n",
   "escarlate/apps/a/lib/a.ex": "defmodule A do end\n",
   "paje/src/x.ts": "export function x() {}\n",
   "tempo/README.md": "",
@@ -83,6 +84,7 @@ describe("generator", () => {
     expect(graph.edges.map(key).sort()).toEqual(
       [
         "extracted component:chapeleira/crates/cli builds_on component:chapeleira/crates/core",
+        "extracted component:escarlate/apps/a builds_on component:escarlate/apps/b",
         `extracted ${G} builds_on component:quilombo/scripts/util.ts`,
         "extracted contract:quilombo/docs/specs/QUI-S-001.yaml builds_on contract:lago/docs/specs/LAG-S-001.yaml",
         "extracted contract:quilombo/schemas/spec.schema.json builds_on contract:lago/schemas/spec.schema.json",
@@ -171,6 +173,23 @@ describe("flow selection", () => {
   test("a new or modified test runs without its flow", () => {
     expect(select("quilombo", "scripts/gate.test.ts").tests).toEqual(["quilombo:scripts/gate.test.ts"]);
     expect(select("paje", "tests/e2e/new.test.ts")).toMatchObject({ run_all: false, tests: ["paje:tests/e2e/new.test.ts"] });
+  });
+
+  test("a test that is also a flow part runs itself and the flow", () => {
+    const g = graph();
+    const path = "scripts/gate.test.ts";
+    g.edges.push({ from: `test:quilombo/${path}`, to: G, kind: "reads", source: "extracted", anchor: { repo: "quilombo", path, symbol: "gate", kind: "test" } });
+    g.nodes.push({ id: "component:quilombo/scripts", kind: "component", repo: "quilombo", path: "scripts" });
+    g.edges.push({ from: "component:quilombo/scripts", to: "flow:untested", kind: "part_of", source: "declared", anchor: { repo: "quilombo", path, symbol: "gate", kind: "test" } });
+    expect(affected([g], [], "quilombo", [path]).flows).toContain("flow:untested");
+  });
+
+  test.each([
+    ["quilombo", "../paje/src/x.ts"],
+    ["quilombo", "/scripts/gate.ts"],
+    ["nowhere", "scripts/gate.ts"],
+  ])("a path that is not inside a known repo runs every flow (%s %s)", (repo, path) => {
+    expect(select(repo, path)).toMatchObject({ run_all: true, reasons: expect.arrayContaining([`not a repo path: ${repo} ${path}`]) });
   });
 
   test.each([

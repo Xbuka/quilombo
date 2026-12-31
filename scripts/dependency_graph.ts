@@ -310,13 +310,20 @@ export function affected(graphs: Graph[], headMissing: string[], repo: string, c
   if (changed.length === 0) reasons.add("no changed path was given");
 
   for (const path of changed) {
-    const mapped = [...nodes.values()].filter(
+    // Only a normalized repo-relative path of a known repo can be placed.
+    if (!REPOS.includes(repo) || posix.normalize(path) !== path || /^(\/|\.\.(\/|$))/.test(path)) {
+      reasons.add(`not a repo path: ${repo} ${path}`);
+      continue;
+    }
+    const all = [...nodes.values()].filter(
       (n) => n.repo === repo && n.path !== undefined && n.kind !== "repo" && under(path, n.path),
     );
-    const isTest = mapped.some((n) => n.kind === "test" && n.path === path);
-    if (isTest || E2E_TEST.test(path)) {
+    // A test always runs; if it is also part of something, its flows are still followed.
+    const isTest = E2E_TEST.test(path) || all.some((n) => n.kind === "test" && n.path === path);
+    const mapped = all.filter((n) => n.kind !== "test");
+    if (isTest) {
       tests.add(`test:${repo}/${path}`);
-      continue;
+      if (mapped.length === 0) continue;
     }
     const seen = new Set(mapped.map((n) => n.id));
     for (const id of seen) for (const to of next.get(id) ?? []) seen.add(to); // a Set grows while iterated
