@@ -15,7 +15,7 @@ import { parseArgs } from "node:util";
 import { bootstrap } from "./bootstrap";
 import { cloudRunAdapter } from "./deploy/adapters/cloudrun";
 import { dockerAdapter } from "./deploy/adapters/docker";
-import { run } from "./deploy/port";
+import { run, type DeployAdapter } from "./deploy/port";
 import { rehearse, selfCollector, type Rehearsal, type Release } from "./deploy/rehearse";
 import { buildReceipt } from "./deploy_rehearsal";
 
@@ -69,12 +69,20 @@ async function main(out: string): Promise<number> {
       const image = run(["docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", tag]);
       return { image, digest: image.slice(image.indexOf("@") + 1), version };
     };
-    const primary = cloudRunAdapter({
+    const cloudRun = cloudRunAdapter({
       project,
       region: REGION,
       runtimeServiceAccount: `ec2-test-run@${project}.iam.gserviceaccount.com`,
-      authorize: () => ({ authorization: `Bearer ${idToken}` }),
     });
+    // Call the URL the identity token was minted for, which may differ from the one gcloud prints.
+    const url = `https://${SERVICE}-${required("GCP_PROJECT_NUMBER")}.${REGION}.run.app`;
+    const primary: DeployAdapter = {
+      ...cloudRun,
+      async deploy(request) {
+        await cloudRun.deploy(request);
+        return { url, headers: { authorization: `Bearer ${idToken}` } };
+      },
+    };
     let previous: Release;
     let current: Release;
     let result: Rehearsal;
@@ -89,6 +97,7 @@ async function main(out: string): Promise<number> {
     } finally {
       await primary.down(SERVICE);
     }
+    if (!result.smoke.traceId) throw new Error("deploy_live: the service never answered the smoke test; see the lines above");
     const receipt = buildReceipt({
       result, current, previous, sha, deployedAt: new Date().toISOString(),
       live: { adapter: primary.name, artifacts: ["deploy_live.ts", "deploy/adapters/cloudrun.ts", "deploy/adapters/docker.ts"] },

@@ -70,18 +70,32 @@ export async function smoke(
   headers: Record<string, string> = {},
 ): Promise<Smoke> {
   let last: Smoke = { status: 503, passed: false, traceId: "" };
+  // What the last attempt saw, logged when the smoke fails. No URL or header goes into it.
+  let seen = "no response";
+  // Cloud Run reserves some paths ending in "z": if the platform, not the service, answers /healthz, use /health.
+  let healthPath = "/healthz";
   for (let i = 0; i < attempts; i += 1) {
     try {
-      const health = await fetch(`${url}/healthz`, { headers, signal: AbortSignal.timeout(3000) });
-      const info = (await (await fetch(`${url}/version`, { headers, signal: AbortSignal.timeout(3000) })).json()) as { version?: string };
+      const health = await fetch(`${url}${healthPath}`, { headers, signal: AbortSignal.timeout(3000) });
       const traceId = health.headers.get("x-trace-id") ?? "";
+      const answer = await fetch(`${url}/version`, { headers, signal: AbortSignal.timeout(3000) });
+      seen = `${healthPath} ${health.status}${traceId ? "" : " without a trace id"}, /version ${answer.status}`;
+      if (!traceId && healthPath === "/healthz" && health.status === 404 && answer.headers.get("x-trace-id")) {
+        healthPath = "/health";
+        console.error(`smoke: ${seen}; trying /health`);
+        i -= 1; // The switch does not use up an attempt.
+        continue;
+      }
+      const info = (await answer.json()) as { version?: string };
       last = { status: health.status, traceId, passed: health.ok && info.version === version && (await collector.received(traceId, url, headers)) };
       if (last.passed) return last;
-    } catch {
-      // Not listening yet.
+    } catch (error) {
+      // Not listening yet, or not the service answering.
+      seen = `${seen} (${error instanceof Error ? error.name : "error"})`.slice(0, 200);
     }
     await Bun.sleep(delayMs);
   }
+  console.error(`smoke failed for version ${version}: ${seen}`);
   return last;
 }
 
