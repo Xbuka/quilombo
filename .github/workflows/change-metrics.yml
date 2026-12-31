@@ -1,10 +1,10 @@
 name: change-metrics
 
 # Weekly change metrics of every Xbuka repo (LAG-S-011), opened as a pull request in lago.
-# A live run needs GITOPS_TOKEN (contents and pull-requests write on lago, and push access on the
-# other repos to check who wrote a usage marker) and runs from main only. Setting the secret turns
-# it on; the variable CHANGE_METRICS_LIVE=false pauses it. Every other run only writes the report
-# to the job summary.
+# Runs from main mint tokens of the boiuna-author app (LAG-ADR-021), with the key of the
+# `agent-pr` environment: one that only reads all repos, and one that writes lago. The variable
+# CHANGE_METRICS_LIVE=false pauses the report pull request. A pull request run reads with
+# github.token and only writes the report to the job summary.
 
 on:
   schedule:
@@ -41,8 +41,10 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Empty outside main: the environment only admits main, and a pull request run needs no key.
+    environment: ${{ github.ref == 'refs/heads/main' && 'agent-pr' || '' }}
     env:
-      LIVE: ${{ github.ref == 'refs/heads/main' && vars.CHANGE_METRICS_LIVE != 'false' && secrets.GITOPS_TOKEN != '' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) }}
+      LIVE: ${{ github.ref == 'refs/heads/main' && vars.CHANGE_METRICS_LIVE != 'false' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) }}
     steps:
       - name: Checkout quilombo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,20 +67,41 @@ jobs:
             exit 1
           fi
           echo "DAY=$day" >> "$GITHUB_ENV"
+      # Who wrote a usage marker is checked with the repo metadata every app token carries.
+      - name: Mint the read token
+        id: read-token
+        if: github.ref == 'refs/heads/main'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: Iv23liDmBvgg7Q48d3Wn # boiuna-author, a public identifier
+          private-key: ${{ secrets.AUTHOR_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-pull-requests: read
       - name: Collect
         env:
-          # Only a run of main sees the write token.
-          GH_TOKEN: ${{ (github.ref == 'refs/heads/main' && secrets.GITOPS_TOKEN) || github.token }}
+          GH_TOKEN: ${{ steps.read-token.outputs.token || github.token }}
           # One day on a pull request: the default token allows 1000 requests per hour.
           DAYS: ${{ github.event_name == 'pull_request' && '1' || '7' }}
         run: |
           mise x bun@1.5.0 -- bun scripts/collect_change_metrics.ts --days "$DAYS" --until "$DAY" --out "$RUNNER_TEMP/report.md" \
             ${{ env.LIVE == 'true' && '--strict' || '' }}
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+      # Minted after the collection, so that it does not expire on a long run.
+      - name: Mint the lago write token
+        id: write-token
+        if: env.LIVE == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: Iv23liDmBvgg7Q48d3Wn
+          private-key: ${{ secrets.AUTHOR_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: lago
+          permission-contents: write
+          permission-pull-requests: write
       - name: Open the report pull request in lago
         if: env.LIVE == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITOPS_TOKEN }}
+          GH_TOKEN: ${{ steps.write-token.outputs.token }}
         run: |
           set -euo pipefail
           day="$DAY"
