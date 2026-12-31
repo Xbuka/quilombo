@@ -5,7 +5,7 @@ app: ci
 milestone: QUI-M-V1.0
 title: Run the Medallion over the backup's run records on a hosted runner
 why: Phase 4 of LAG-ADR-011 moves the Medallion off the Mac.
-delivery: implemented-unverified
+delivery: verified
 risk_class: high
 owner_only: false
 depends_on:
@@ -38,4 +38,4 @@ acs:
     threshold: "review approves"
 tasks:
   - QUI-T-023-01
-updated: "2026-12-30"
+updated: "2026-12-31"

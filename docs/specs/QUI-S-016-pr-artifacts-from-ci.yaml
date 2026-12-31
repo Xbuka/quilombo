@@ -5,7 +5,7 @@ app: ci
 milestone: QUI-M-V1.0
 title: Publish from CI the PR Artifacts that need no judgement
 why: A green pull request should not stay blocked until a person or a session publishes artifacts whose content already exists in Git, in the check runs or in the review comment.
-delivery: implemented-unverified
+delivery: verified
 risk_class: medium
 owner_only: false
 depends_on:
@@ -48,4 +48,4 @@ acs:
 tasks:
   - QUI-T-016-01
   - QUI-T-016-02
-updated: "2026-12-30"
+updated: "2026-12-31"
