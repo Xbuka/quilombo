@@ -36,8 +36,8 @@ test("fails on broken conservation or no valid run record", () => {
   expect(script).toContain('if not summary["conservation_ok"] or summary["gold_real_run_records"] == 0:');
 });
 
-// Any command can print: a change to what the job runs has to be read before this hash moves.
-test("runs only the reviewed scripts, which print counts", () => {
-  expect(new Bun.CryptoHasher("sha256").update(script).digest("hex")).toBe("567ed92c17b9d25b2410f92ea3b810dcaf1ae96eeef56f8ca7a4402b16ea47cb");
+// Any step can print: a change to the workflow, actions and environment included, is read before this hash moves.
+test("runs only the reviewed job, which prints counts", () => {
+  expect(new Bun.CryptoHasher("sha256").update(JSON.stringify(workflow)).digest("hex")).toBe("aa22a3a4a0ded4356e4e49d6e8c0d6544ad3bb8acc46ac6bc09b7a868dc93cb7");
   expect(script).toContain('> "$WORK/medallion.log" 2>&1');
 });
