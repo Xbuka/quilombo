@@ -125,6 +125,18 @@ describe("generator", () => {
     expect(Bun.file(join(root, "out", "platform.json")).size).toBe(0);
   });
 
+  test("affected refuses a main graph that is empty or not a graph", () => {
+    const root = org();
+    for (const repo of REPOS) {
+      const git = (...a: string[]) => Bun.spawnSync(["git", "-C", join(root, repo), ...a]);
+      git("init", "-q");
+      git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "c");
+    }
+    writeFileSync(join(root, "main.json"), "{}");
+    const args = ["affected", "--main", join(root, "main.json"), "--base", root, "--head", root, "--repo", "paje"];
+    expect(() => main(args)).toThrow("not a dependency_graph/1 graph");
+  });
+
   test.each([
     "ghp_" + "a".repeat(36),
     ["10", "1", "2", "3"].join("."),

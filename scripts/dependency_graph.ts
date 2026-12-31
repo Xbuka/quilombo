@@ -366,7 +366,7 @@ export function main(argv: string[]): number {
     const { graph, missing } = buildGraph(root, commitsOf(root));
     const view = renderMermaid(graph);
     const bad = forbidden([...strings(graph), view]);
-    for (const m of missing) console.error(`missing anchor: ${m}`);
+    for (const m of missing) console.error(`missing anchor: ${forbidden([m]).length ? "(withheld)" : m}`);
     for (const b of bad) console.error(`forbidden value in the output: ${b}`);
     if (missing.length > 0 || bad.length > 0) return 1;
     const out = one("--out");
@@ -379,6 +379,8 @@ export function main(argv: string[]): number {
   if (command === "affected") {
     const [base, head] = [one("--base"), one("--head")].map((d) => buildGraph(resolve(d), commitsOf(resolve(d))));
     const lagoMain = JSON.parse(readFileSync(one("--main"), "utf8")) as Graph;
+    if (lagoMain.schema_version !== "dependency_graph/1" || !lagoMain.nodes?.length || !lagoMain.edges?.length)
+      throw new Error("--main is not a dependency_graph/1 graph");
     const result = affected([lagoMain, base.graph, head.graph], head.missing, one("--repo"), all("--changed"));
     // The changed paths come from the pull request, so they are checked before reaching a log.
     console.log(JSON.stringify(result, (_key, v) => (typeof v === "string" && forbidden([v]).length ? "(withheld)" : v), 2));
