@@ -82,7 +82,7 @@ describe("deploy port", () => {
     await adapter.down("sample");
   });
 
-  test("a live result on a provider adapter is the only ec2_pass", async () => {
+  test("a live result is ec2_pass only when it passed", async () => {
     const { result } = await rehearseFake();
     const receipt = buildReceipt({
       result, previous, current, sha: "c".repeat(40), deployedAt: "2026-12-29T00:00:00Z",
@@ -90,6 +90,12 @@ describe("deploy port", () => {
     });
     expect(receipt.receipt_status).toBe("ec2_pass");
     expect(receipt.environment).toBe("live");
+    const { result: broken } = await rehearseFake(["1.0.1"]);
+    const failed = buildReceipt({
+      result: broken, previous, current, sha: "c".repeat(40), deployedAt: "2026-12-29T00:00:00Z",
+      live: { adapter: "cloudrun", artifacts: ["deploy_live.ts"] },
+    });
+    expect(failed.receipt_status).toBe("fail");
     expect(await selfCollector().received("", "http://127.0.0.1:1", {})).toBe(false);
   });
 

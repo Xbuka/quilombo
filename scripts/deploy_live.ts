@@ -30,10 +30,19 @@ function required(name: string): string {
   return value;
 }
 
-/** Cloud Run pulls without credentials, so fail early and say what to change. */
-async function assertPublic(): Promise<void> {
-  const response = await fetch(`https://ghcr.io/token?scope=repository:${IMAGE.slice("ghcr.io/".length)}:pull`);
-  if (!response.ok) throw new Error(`deploy_live: the package ${IMAGE} is not public; change its visibility and run again`);
+/** Cloud Run pulls without credentials, so read the manifest anonymously first and say what to change. */
+async function assertPublic(digest: string): Promise<void> {
+  const repository = IMAGE.slice("ghcr.io/".length);
+  const granted = await fetch(`https://ghcr.io/token?scope=repository:${repository}:pull`);
+  const { token } = granted.ok ? ((await granted.json()) as { token?: string }) : { token: undefined };
+  const manifest = await fetch(`https://ghcr.io/v2/${repository}/manifests/${digest}`, {
+    method: "HEAD",
+    headers: {
+      authorization: `Bearer ${token ?? ""}`,
+      accept: "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.index.v1+json",
+    },
+  });
+  if (!manifest.ok) throw new Error(`deploy_live: the package ${IMAGE} is not public; change its visibility and run again`);
 }
 
 async function main(out: string): Promise<number> {
@@ -62,13 +71,14 @@ async function main(out: string): Promise<number> {
     };
     const previous = publish("1.0.0");
     const current = publish("1.0.1");
-    await assertPublic();
+    await assertPublic(current.digest);
     const primary = cloudRunAdapter({
       project,
       region: REGION,
       runtimeServiceAccount: `ec2-test-run@${project}.iam.gserviceaccount.com`,
       authorize: () => ({ authorization: `Bearer ${idToken}` }),
     });
+    // rehearse() deletes the service on both adapters in a `finally`, on success and on failure.
     const result = await rehearse({
       service: SERVICE, primary, swap: dockerAdapter(), previous, current, collector: selfCollector(), startedAt,
     });

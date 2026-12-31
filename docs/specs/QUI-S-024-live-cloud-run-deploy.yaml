@@ -31,7 +31,7 @@ verify_layers:
 acs:
   - id: AC-1
     layer: unit
-    statement: Only a passing live result is ec2_pass
+    statement: The receipt builder gives ec2_pass only to a passing live result
     oracle: bun test
     recipe: bun test scripts/deploy.test.ts
     threshold: "0 failures"
