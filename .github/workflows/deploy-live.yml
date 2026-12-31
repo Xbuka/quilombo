@@ -1,0 +1,67 @@
+name: deploy-live
+
+# The live EC-2 test (QUI-S-024, ADR-010). Keyless, from `main` only; the service is deleted after the smoke test.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/deploy-live.yml"
+      - "scripts/deploy_live.ts"
+      - "scripts/deploy_rehearsal.ts"
+      - "scripts/deploy/**"
+      - "scripts/bootstrap.ts"
+      - "scripts/bootstrap/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-live
+  cancel-in-progress: false
+
+jobs:
+  cloud-run:
+    name: cloud-run
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: gcp
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+      - name: Authenticate to Google Cloud (keyless)
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/${{ secrets.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-ec2-test/providers/quilombo-main
+          service_account: ec2-test-deploy@${{ secrets.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+      - name: Identity token for the private service
+        id: identity
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/${{ secrets.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-ec2-test/providers/quilombo-main
+          service_account: ec2-test-deploy@${{ secrets.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+          token_format: id_token
+          id_token_audience: https://ec2-sample-${{ secrets.GCP_PROJECT_NUMBER }}.us-central1.run.app
+          id_token_include_email: true
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Deploy, roll back and swap
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          GCP_PROJECT_NUMBER: ${{ secrets.GCP_PROJECT_NUMBER }}
+          ID_TOKEN: ${{ steps.identity.outputs.id_token }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          bun scripts/deploy_live.ts --out "$RUNNER_TEMP/deploy_smoke_receipt.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deploy-smoke-receipt-live
+          path: ${{ runner.temp }}/deploy_smoke_receipt.json
+          if-no-files-found: error
+          retention-days: 90
