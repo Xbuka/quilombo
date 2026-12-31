@@ -57,6 +57,8 @@ jobs:
   "escarlate/apps/b/mix.exs": "defmodule B do end\n",
   "escarlate/apps/a/lib/a.ex": "defmodule A do end\n",
   "paje/src/x.ts": "export function x() {}\n",
+  "paje/pkg/a/package.json": '{ "dependencies": { "b": "file:../b" } }',
+  "paje/pkg/b/package.json": "{}",
   "tempo/README.md": "",
   "capoeira/README.md": "",
 };
@@ -85,6 +87,7 @@ describe("generator", () => {
       [
         "extracted component:chapeleira/crates/cli builds_on component:chapeleira/crates/core",
         "extracted component:escarlate/apps/a builds_on component:escarlate/apps/b",
+        "extracted component:paje/pkg/a builds_on component:paje/pkg/b",
         `extracted ${G} builds_on component:quilombo/scripts/util.ts`,
         "extracted contract:quilombo/docs/specs/QUI-S-001.yaml builds_on contract:lago/docs/specs/LAG-S-001.yaml",
         "extracted contract:quilombo/schemas/spec.schema.json builds_on contract:lago/schemas/spec.schema.json",
