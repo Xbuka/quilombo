@@ -2,8 +2,9 @@ name: change-metrics
 
 # Weekly change metrics of every Xbuka repo (LAG-S-011), opened as a pull request in lago.
 # A live run needs GITOPS_TOKEN (contents and pull-requests write on lago, and push access on the
-# other repos to check who wrote a usage marker), the variable CHANGE_METRICS_LIVE=true and the
-# main branch. Every other run only writes the report to the job summary.
+# other repos to check who wrote a usage marker) and runs from main only. Setting the secret turns
+# it on; the variable CHANGE_METRICS_LIVE=false pauses it. Every other run only writes the report
+# to the job summary.
 
 on:
   schedule:
@@ -41,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      LIVE: ${{ github.ref == 'refs/heads/main' && vars.CHANGE_METRICS_LIVE == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) }}
+      LIVE: ${{ github.ref == 'refs/heads/main' && vars.CHANGE_METRICS_LIVE != 'false' && secrets.GITOPS_TOKEN != '' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) }}
     steps:
       - name: Checkout quilombo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,10 +81,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITOPS_TOKEN }}
         run: |
           set -euo pipefail
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::A live run needs the GITOPS_TOKEN secret."
-            exit 1
-          fi
           day="$DAY"
           branch="metrics/change-metrics-$day"
           gh auth setup-git
