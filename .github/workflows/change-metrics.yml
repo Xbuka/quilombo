@@ -15,6 +15,11 @@ on:
         required: false
         default: true
         type: boolean
+      until:
+        description: "End of the 7-day window, YYYY-MM-DD (default: Monday of this week)"
+        required: false
+        default: ""
+        type: string
   pull_request:
     paths:
       - ".github/workflows/change-metrics.yml"
@@ -46,6 +51,19 @@ jobs:
         uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           install_args: bun@1.5.0
+      # One date for the window, the file, the branch and the title, so that a rerun on a later
+      # day of the week reads the same week.
+      - name: Choose the window
+        env:
+          UNTIL_INPUT: ${{ inputs.until }}
+        run: |
+          set -euo pipefail
+          day="${UNTIL_INPUT:-$(date -u -d "$(( $(date -u +%u) - 1 )) days ago" +%F)}"
+          if ! [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "::error::until must be YYYY-MM-DD."
+            exit 1
+          fi
+          echo "DAY=$day" >> "$GITHUB_ENV"
       - name: Collect
         env:
           # Only a run of main sees the write token.
@@ -53,7 +71,7 @@ jobs:
           # One day on a pull request: the default token allows 1000 requests per hour.
           DAYS: ${{ github.event_name == 'pull_request' && '1' || '7' }}
         run: |
-          mise x bun@1.5.0 -- bun scripts/collect_change_metrics.ts --days "$DAYS" --out "$RUNNER_TEMP/report.md" \
+          mise x bun@1.5.0 -- bun scripts/collect_change_metrics.ts --days "$DAYS" --until "$DAY" --out "$RUNNER_TEMP/report.md" \
             ${{ env.LIVE == 'true' && '--strict' || '' }}
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Open the report pull request in lago
@@ -66,7 +84,7 @@ jobs:
             echo "::error::A live run needs the GITOPS_TOKEN secret."
             exit 1
           fi
-          day="$(date -u +%F)"
+          day="$DAY"
           branch="metrics/change-metrics-$day"
           gh auth setup-git
           gh repo clone Xbuka/lago "$RUNNER_TEMP/lago" -- --depth 1

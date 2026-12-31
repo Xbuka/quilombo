@@ -6,6 +6,7 @@ import {
   mergedPulls,
   parseMarker,
   renderReport,
+  retry,
   type MergedPull,
 } from "./collect_change_metrics";
 
@@ -128,6 +129,22 @@ describe("collect_change_metrics", () => {
     expect(accessChecker("o", true, failing(404))("lago", "a")).toBe(false);
     expect(accessChecker("o", false, failing(403))("lago", "a")).toBeNull();
     expect(() => accessChecker("o", true, failing(403))("lago", "a")).toThrow();
+  });
+
+  test("retries a server error or a rate limit, and nothing else", () => {
+    const failing = (message: string, times: number) => {
+      let calls = 0;
+      return () => {
+        calls += 1;
+        if (calls <= times) throw new Error(message);
+        return calls;
+      };
+    };
+    const noWait = () => {};
+    expect(retry(failing("HTTP 502", 2), noWait)).toBe(3);
+    expect(retry(failing("API rate limit exceeded", 1), noWait)).toBe(2);
+    expect(() => retry(failing("HTTP 502", 4), noWait)).toThrow();
+    expect(() => retry(failing("HTTP 404", 1), noWait)).toThrow();
   });
 
   test("the report lists every repo, also one with no merged change", () => {
