@@ -5,7 +5,7 @@ app: deploy
 milestone: QUI-M-V0.4
 title: Cloud Run adapter for the Deploy Port
 why: The live EC-2 test runs on Cloud Run (ADR-010), behind the same port as the local adapters.
-delivery: implemented-unverified
+delivery: verified
 risk_class: medium
 owner_only: false
 depends_on:
@@ -34,4 +34,4 @@ acs:
     threshold: "0 failures"
 tasks:
   - QUI-T-014-01
-updated: "2026-12-29"
+updated: "2027-01-01"
