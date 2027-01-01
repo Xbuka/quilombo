@@ -42,4 +42,4 @@ jobs:
       quilombo_ref: ${{ github.event_name == 'pull_request' && github.sha || '7bc47d49af27b00770d5e52b3768d11ad0f7d79c' }}
       tempo_ref: "4b4069d07664c7be16980ebd35f0d9a283ffa9d3"
     secrets:
-      gitops_token: ${{ secrets.GITOPS_TOKEN }}
+      AUTHOR_APP_PRIVATE_KEY: ${{ secrets.AUTHOR_APP_PRIVATE_KEY }}
