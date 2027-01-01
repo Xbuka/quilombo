@@ -37,6 +37,8 @@ test("fails on broken conservation or no valid run record", () => {
 });
 
 // Any step can print: a change to the workflow, actions and environment included, is read before this hash moves.
+// To recompute after reading the change:
+//   bun -e 'console.log(new Bun.CryptoHasher("sha256").update(JSON.stringify(Bun.YAML.parse(await Bun.file(".github/workflows/backup-medallion.yml").text()))).digest("hex"))'
 test("runs only the reviewed job, which prints counts", () => {
   expect(new Bun.CryptoHasher("sha256").update(JSON.stringify(workflow)).digest("hex")).toBe("aa22a3a4a0ded4356e4e49d6e8c0d6544ad3bb8acc46ac6bc09b7a868dc93cb7");
   expect(script).toContain('> "$WORK/medallion.log" 2>&1');
