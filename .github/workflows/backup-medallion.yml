@@ -26,7 +26,7 @@ jobs:
       vars.BACKUP_MEDALLION_ENABLED == 'true' &&
       github.repository == 'Xbuka/quilombo' &&
       github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment: agent-backup
     timeout-minutes: 30
     env:
