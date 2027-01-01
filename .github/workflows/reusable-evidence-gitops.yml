@@ -196,7 +196,7 @@ jobs:
           TARGET_REPO: ${{ inputs.target_repo }}
           OWNER: ${{ github.repository_owner }}
         run: |
-          if ! [[ "$TARGET_REPO" =~ ^${OWNER}/[A-Za-z0-9._-]+$ ]]; then
+          if [ "${TARGET_REPO%%/*}" != "$OWNER" ] || ! [[ "${TARGET_REPO#*/}" =~ ^[A-Za-z0-9._-]+$ ]]; then
             echo "::error::target_repo must be a repository of ${OWNER}."
             exit 1
           fi
