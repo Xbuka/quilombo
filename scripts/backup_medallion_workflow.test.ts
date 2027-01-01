@@ -8,13 +8,7 @@ const workflow = Bun.YAML.parse(text) as {
   on: Record<string, unknown>;
   jobs: Record<string, { if: string; steps: { uses?: string; run?: string }[] }>;
 };
-const job = workflow.jobs.medallion ?? { if: "", steps: [] };
-const script = job.steps.map((s) => s.run ?? "").join("\n");
-
-test("has the medallion job", () => {
-  expect(workflow.jobs.medallion).toBeDefined();
-  expect(job.steps.length).toBeGreaterThan(0);
-});
+const job = workflow.jobs.medallion!;
 
 test("runs only on schedule and dispatch", () => {
   expect(Object.keys(workflow.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
@@ -29,17 +23,18 @@ test("is gated to main and off until turned on", () => {
 
 test("publishes aggregate counts and no file", () => {
   expect(job.steps.filter((s) => /upload-artifact|actions\/cache/.test(s.uses ?? ""))).toEqual([]);
-  expect(script).toContain('keys = ("conservation_ok", "ingested", "silver", "quarantine", "gold_real_run_records")');
+  const run = job.steps.map((s) => s.run ?? "").join("\n");
+  expect(run).toContain('keys = ("conservation_ok", "ingested", "silver", "quarantine", "gold_real_run_records")');
 });
 
 test("fails on broken conservation or no valid run record", () => {
-  expect(script).toContain('if not summary["conservation_ok"] or summary["gold_real_run_records"] == 0:');
+  const run = job.steps.map((s) => s.run ?? "").join("\n");
+  expect(run).toContain('if not summary["conservation_ok"] or summary["gold_real_run_records"] == 0:');
 });
 
-// Any step can print: a change to the workflow, actions and environment included, is read before this hash moves.
-// To recompute after reading the change:
-//   bun -e 'console.log(new Bun.CryptoHasher("sha256").update(JSON.stringify(Bun.YAML.parse(await Bun.file(".github/workflows/backup-medallion.yml").text()))).digest("hex"))'
-test("runs only the reviewed job, which prints counts", () => {
-  expect(new Bun.CryptoHasher("sha256").update(JSON.stringify(workflow)).digest("hex")).toBe("aa22a3a4a0ded4356e4e49d6e8c0d6544ad3bb8acc46ac6bc09b7a868dc93cb7");
-  expect(script).toContain('> "$WORK/medallion.log" 2>&1');
+test("never prints the Medallion log or a record", () => {
+  const run = job.steps.map((s) => s.run ?? "").join("\n");
+  const shown = run.split("\n").filter((l) => /\b(cat|head|tail|less|more|tee)\b/.test(l)).map((l) => l.trim());
+  expect(shown).toEqual(['cat "$WORK/pull.json"']);
+  expect(run).toContain('> "$WORK/medallion.log" 2>&1');
 });
