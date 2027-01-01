@@ -192,8 +192,8 @@ export function renderReport(
   return [
     "# Change metrics",
     "",
-    `Merged pull requests from ${window.since} to ${window.until}. Each value shows how many`,
-    "changes have it: `value (measured/changes)`. `missing` means unmeasured, not zero.",
+    `Merged pull requests from ${window.since} up to ${window.until}, not included.`,
+    "Each value shows how many changes have it: `value (measured/changes)`. `missing` means unmeasured, not zero.",
     "",
     "| Repo | Verified changes | USD | Tokens in | Tokens out | Quota by kind | Owner interventions |",
     "| --- | ---: | ---: | ---: | ---: | --- | ---: |",
