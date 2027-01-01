@@ -18,5 +18,5 @@
 - **2-mistake rule:** add a line here only after an agent repeats the same mistake twice.
 
 ## Things Agents Get Wrong
-- Never run `tofu apply` from an agent turn without explicit owner approval and `TOFU_GITHUB_TOKEN`.
+- Never run `tofu apply` from an agent turn without explicit owner approval. CI authenticates with a GitHub App, never a personal token.
 - On `DELETE /pulls/{n}/artifacts/{identifier}`, pass the **artifact name**, not numeric ID.

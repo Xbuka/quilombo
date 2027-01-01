@@ -132,8 +132,8 @@ jobs:
           # Keeps raw REST answers out of the public plan output.
           API_DATA_IS_SENSITIVE: "true"
           # The github stack: one token for the github and the restapi providers.
-          GITHUB_TOKEN: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
-          REST_API_BEARER: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
+          GITHUB_TOKEN: ${{ inputs.cloud == 'github' && steps.app-token.outputs.token || '' }}
+          REST_API_BEARER: ${{ inputs.cloud == 'github' && steps.app-token.outputs.token || '' }}
         run: |
           set -o pipefail
           tofu() { mise x opentofu@1.10.10 -- tofu -chdir="$DIR" "$@"; }
@@ -210,8 +210,8 @@ jobs:
           # Keeps raw REST answers out of the public plan output.
           API_DATA_IS_SENSITIVE: "true"
           # The github stack: one token for the github and the restapi providers.
-          GITHUB_TOKEN: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
-          REST_API_BEARER: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
+          GITHUB_TOKEN: ${{ inputs.cloud == 'github' && steps.app-token.outputs.token || '' }}
+          REST_API_BEARER: ${{ inputs.cloud == 'github' && steps.app-token.outputs.token || '' }}
         run: |
           set -o pipefail
           tofu() { mise x opentofu@1.10.10 -- tofu -chdir="$DIR" "$@"; }
@@ -327,8 +327,8 @@ jobs:
           # Keeps raw REST answers out of the public plan output.
           API_DATA_IS_SENSITIVE: "true"
           # The github stack: one token for the github and the restapi providers.
-          GITHUB_TOKEN: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
-          REST_API_BEARER: ${{ inputs.cloud == 'github' && (steps.app-token.outputs.token || secrets.TOFU_GITHUB_TOKEN) || '' }}
+          GITHUB_TOKEN: ${{ inputs.cloud == 'github' && steps.app-token.outputs.token || '' }}
+          REST_API_BEARER: ${{ inputs.cloud == 'github' && steps.app-token.outputs.token || '' }}
           APPROVED: ${{ needs.destroys.outputs.list }}
         run: |
           set -o pipefail

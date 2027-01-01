@@ -19,8 +19,8 @@ approval, who may open pull requests, and secret scanning with push protection.
      - **Contents:** Read and write
      - **Metadata:** Read-only
    - `.github/workflows/tofu.yml` mints ephemeral 1-hour tokens via
-     `actions/create-github-app-token` (pinned to SHA), falling back to `TOFU_GITHUB_TOKEN`
-     only if App credentials are unset.
+     `actions/create-github-app-token` (pinned to SHA). There is no personal token fallback:
+     without the App credentials the run fails.
 
 ## Remote State Backend (OCI Object Storage — Day-0 Bootstrap)
 
